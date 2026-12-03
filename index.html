@@ -500,6 +500,11 @@
 
             <div class="admin-grid-4">
                 <div class="admin-kpi-box">
+                    <div class="admin-kpi-lbl">Meta de Hoy (Contactados)</div>
+                    <div class="admin-kpi-val" id="aud-cumplimiento">0 / 0</div>
+                    <div class="admin-kpi-sub" id="aud-cumplimiento-pct">Sin meta registrada</div>
+                </div>
+                <div class="admin-kpi-box">
                     <div class="admin-kpi-lbl">Gestiones del Día</div>
                     <div class="admin-kpi-val" id="aud-tot-gestiones">0</div>
                     <div class="admin-kpi-sub" id="aud-horario-jornada">Inicio: --:-- · Fin: --:--</div>
@@ -507,12 +512,7 @@
                 <div class="admin-kpi-box">
                     <div class="admin-kpi-lbl">Citas Agendadas</div>
                     <div class="admin-kpi-val" id="aud-citas" style="color:var(--color-ok);">0</div>
-                    <div class="admin-kpi-sub" id="aud-tasa-cita">Efectividad: 0%</div>
-                </div>
-                <div class="admin-kpi-box">
-                    <div class="admin-kpi-lbl">Seguimientos / Perdidos</div>
-                    <div class="admin-kpi-val" id="aud-seguimientos">0</div>
-                    <div class="admin-kpi-sub" id="aud-perdidos">Perdidos: 0</div>
+                    <div class="admin-kpi-sub" id="aud-seg-perd">Seg: 0 · Perd: 0 · Efect: 0%</div>
                 </div>
                 <div class="admin-kpi-box">
                     <div class="admin-kpi-lbl">Alertas Detectadas</div>
@@ -521,27 +521,15 @@
                 </div>
             </div>
 
+            <!-- BITÁCORA Y BANDERAS ROJAS UNIFICADAS -->
             <div class="tarjeta-panel" style="margin-bottom:16px;">
-                <h3 class="panel-subtitulo">Banderas Rojas del Día</h3>
-                <div class="tabla-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Hora</th>
-                                <th>Tipo</th>
-                                <th style="text-align:left;">Cliente / VIN</th>
-                                <th style="text-align:left;">Detalle de la Alerta</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tbody-auditoria-alertas">
-                            <tr><td colspan="4" style="padding:18px; color:var(--texto-secundario);">Sin alertas para esta fecha.</td></tr>
-                        </tbody>
-                    </table>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                    <h3 class="panel-subtitulo" style="margin:0;">Bitácora y Alertas del Día</h3>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <div id="auditoria-resumen-alertas" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+                        <button type="button" id="btnFiltroSoloAlertas" class="btn-pildora">Solo Alertas</button>
+                    </div>
                 </div>
-            </div>
-
-            <div class="tarjeta-panel">
-                <h3 class="panel-subtitulo">Bitácora Cronológica de Actividad</h3>
                 <div class="tabla-scroll">
                     <table>
                         <thead>
@@ -550,12 +538,37 @@
                                 <th>Base</th>
                                 <th style="text-align:left;">Cliente / VIN</th>
                                 <th>Acción</th>
-                                <th>Paso</th>
-                                <th style="text-align:left;">Comentario</th>
+                                <th style="text-align:left;">Comentario / Alerta</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-auditoria-eventos">
-                            <tr><td colspan="6" style="padding:18px; color:var(--texto-secundario);">Sin movimientos registrados para esta fecha.</td></tr>
+                            <tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">Sin movimientos registrados para esta fecha.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- HISTORIAL DIARIO DEL MES -->
+            <div class="tarjeta-panel">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                    <h3 class="panel-subtitulo" style="margin:0;">Historial de Cumplimiento Diario</h3>
+                    <span id="auditoria-historial-pill" class="status-pill">Mes seleccionado</span>
+                </div>
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Meta Hoy</th>
+                                <th>Contactados</th>
+                                <th>Cumplimiento</th>
+                                <th>Gestiones</th>
+                                <th>Citas</th>
+                                <th>Alertas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-auditoria-historial">
+                            <tr><td colspan="7" style="padding:18px; color:var(--texto-secundario);">Sin historial en este mes.</td></tr>
                         </tbody>
                     </table>
                 </div>

@@ -1,4 +1,4 @@
-// #region 1. CONEXIONES FIREBASE (DOBLE BASE DE DATOS) Y UTILIDADES GLOBALES
+// #region 1. CONEXIONES FIREBASE (TRIPLE BASE DE DATOS) Y UTILIDADES GLOBALES
 const configOrdenes = {
     apiKey: "AIzaSyCNnyVRFkdclX8SFTbilAmC05cXy63Me64",
     authDomain: "tablero-servicio-hyundai.firebaseapp.com",
@@ -19,6 +19,15 @@ const configAsesores = {
     appId: "1:900913447132:web:fd3b5cc73af4263d69b419"
 };
 
+const configCRM = {
+    apiKey: "AIzaSyC1DVA61DPFlbGSWr45GYqeAGg89-k5a4g",
+    authDomain: "citas-hyundai-coatza.firebaseapp.com",
+    projectId: "citas-hyundai-coatza",
+    storageBucket: "citas-hyundai-coatza.firebasestorage.app",
+    messagingSenderId: "333064695297",
+    appId: "1:333064695297:web:da997c42555b2cb7bc1a00"
+};
+
 if (typeof firebase !== 'undefined' && !firebase.apps.length) {
     firebase.initializeApp(configOrdenes);
 }
@@ -31,6 +40,16 @@ try {
 } catch (error) {
     window.appPython = firebase.app("AppPython");
     window.firestorePython = window.appPython.firestore();
+}
+
+window.appCRM = null;
+window.dbFirestoreCRM = null;
+try {
+    window.appCRM = firebase.initializeApp(configCRM, "AppCRM");
+    window.dbFirestoreCRM = window.appCRM.firestore();
+} catch (error) {
+    window.appCRM = firebase.app("AppCRM");
+    window.dbFirestoreCRM = window.appCRM.firestore();
 }
 
 window.database = firebase.database();
@@ -75,6 +94,7 @@ const titulosAdmin = {
     citas: "Citas y Retención · Hyundai Coatzacoalcos",
     prepiking: "Prepiking · Hyundai Coatzacoalcos",
     taller: "Taller · Hyundai Coatzacoalcos",
+    auditoria: "Auditoría Citas · Hyundai Coatzacoalcos",
     fallas: "Reportes de Fallas · Hyundai Coatzacoalcos"
 };
 
@@ -128,6 +148,9 @@ window.cambiarVistaAdmin = function (vista) {
     }
     if (vista === 'prepiking' && typeof window.renderizarPrepiking === 'function') {
         window.renderizarPrepiking();
+    }
+    if (vista === 'auditoria' && typeof window.cargarAuditoriaCitas === 'function') {
+        window.cargarAuditoriaCitas();
     }
 };
 
