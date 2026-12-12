@@ -198,6 +198,9 @@
                         <input type="number" id="input-objetivo" class="admin-input" value="1000000" step="1000" onchange="window.actualizarObjetivoMensualManual(this.value)" style="width:165px;">
                     </div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <label class="btn-oscuro" style="cursor:pointer;" for="rentabilidad-carpeta-upload" title="Selecciona una carpeta para detectar automáticamente tus Excel">📁 Cargar Carpeta</label>
+                        <input type="file" id="rentabilidad-carpeta-upload" webkitdirectory multiple style="display:none;" onchange="window.procesarCarpetaRentabilidad(event)">
+
                         <label class="btn-pildora" style="cursor:pointer;" for="sales-excel-upload">📄 Cargar Reporte Ventas</label>
                         <input type="file" id="sales-excel-upload" accept=".xls,.xlsx" style="display:none;" onchange="window.procesarExcelVentas(event)">
 
@@ -220,6 +223,31 @@
                         <thead><tr><th style="text-align:left;">Sección</th><th>Venta (S/IVA)</th><th>Costo</th><th>Utilidad</th><th>Part %</th><th>Objetivo</th><th>Alcance</th><th>Ord</th><th>Año Pas.</th></tr></thead>
                         <tbody id="tbody-rentabilidad"><tr><td colspan="9" style="padding:20px; color:var(--texto-secundario);">Carga el reporte de ventas para calcular...</td></tr></tbody>
                     </table>
+                </div>
+            </div>
+
+            <div class="admin-chart-card" style="margin-top:16px;">
+                <div class="admin-chart-head" style="flex-wrap:wrap; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <h3 id="rent-chart-titulo">Rentabilidad · Venta (S/IVA) vs Objetivo</h3>
+                        <span id="rent-chart-estado-pill" class="status-pill">Esperando datos...</span>
+                    </div>
+                    <div class="rent-chart-controles">
+                        <button type="button" class="btn-pildora pildora-activa" id="btnRentModoTotal" data-rent-modo="total">Total (Curva del Mes)</button>
+                        <button type="button" class="btn-pildora" id="btnRentModoDiv" data-rent-modo="divisiones">Por Divisiones</button>
+                        <select id="select-rent-division" class="admin-select" aria-label="Seleccionar división">
+                            <option value="ALL">Todas las divisiones</option>
+                            <option value="Aseguradoras">Aseguradoras</option>
+                            <option value="Garantías">Garantías</option>
+                            <option value="Normal">Normal</option>
+                            <option value="Previas">Previas</option>
+                            <option value="Seminuevos">Seminuevos</option>
+                            <option value="Internas">Internas</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="admin-chart-canvas-wrap" style="height:295px;">
+                    <canvas id="chartRentabilidadLineas"></canvas>
                 </div>
             </div>
         </section>
@@ -403,16 +431,59 @@
                         <input type="date" id="prepiking-fecha" class="admin-input">
                         <button type="button" id="btnPrepikingHoy" class="btn-pildora">Hoy</button>
                         <button type="button" id="btnPrepikingMes" class="btn-pildora">Todo el mes</button>
+                        <button type="button" id="btnPrepikingNoShow" class="btn-pildora">Solo No Show</button>
                     </div>
                     <input type="text" id="prepiking-buscar" class="admin-input" placeholder="Buscar folio, cliente, placas..." style="width:240px;">
                 </div>
             </div>
 
             <div class="admin-grid-4">
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Unidades en Lista</div><div class="admin-kpi-val" id="prep-tot">0</div></div>
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Con Cita</div><div class="admin-kpi-val" id="prep-citas">0</div></div>
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Sin Cita / Garantía</div><div class="admin-kpi-val" id="prep-extras" style="color:var(--color-alerta);">0</div></div>
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Asistieron</div><div class="admin-kpi-val" id="prep-asist" style="color:var(--color-ok);">0</div></div>
+                <div class="admin-kpi-box clickable kpi-activo" id="kpiPrepikingTotal" data-prep-filter="all" title="Clic para mostrar todas las unidades">
+                    <div class="admin-kpi-lbl">Unidades en Lista</div>
+                    <div class="admin-kpi-val" id="prep-tot">0</div>
+                    <div class="admin-kpi-sub">Ver todas</div>
+                </div>
+                <div class="admin-kpi-box clickable" id="kpiPrepikingCitas" data-prep-filter="citas" title="Clic para filtrar Con Cita">
+                    <div class="admin-kpi-lbl">Con Cita</div>
+                    <div class="admin-kpi-val" id="prep-citas">0</div>
+                    <div class="admin-kpi-sub">Clic para filtrar</div>
+                </div>
+                <div class="admin-kpi-box clickable kpi-split" id="kpiPrepikingExtras" data-prep-filter="extras" title="Clic para filtrar Sin Cita y Garantía">
+                    <div class="kpi-split-izq">
+                        <div class="admin-kpi-lbl">Sin Cita / Garantía</div>
+                        <div class="admin-kpi-val" id="prep-extras" style="color:var(--color-alerta);">0</div>
+                    </div>
+                    <ul class="kpi-mini-lista">
+                        <li>Garantías: <strong id="prep-extras-gar">0</strong></li>
+                        <li>Sin cita: <strong id="prep-extras-sc">0</strong></li>
+                    </ul>
+                </div>
+                <div class="admin-kpi-box clickable" id="kpiPrepikingAsist" data-prep-filter="asistieron" title="Clic para filtrar los que asistieron">
+                    <div class="admin-kpi-lbl">Asistieron</div>
+                    <div class="admin-kpi-val" id="prep-asist" style="color:var(--color-ok);">0</div>
+                    <div class="admin-kpi-sub" id="prep-asist-sub">0% de asistencia</div>
+                </div>
+                <div class="admin-kpi-box clickable kpi-split" id="kpiPrepikingNoShow" data-prep-filter="noshow" title="Clic para filtrar Solo No Show">
+                    <div class="kpi-split-izq">
+                        <div class="admin-kpi-lbl">No Show</div>
+                        <div class="admin-kpi-val" style="color:var(--color-error);">
+                            <span id="prep-noshow">0</span><span id="prep-noshow-pct" class="kpi-pct-pill pct-ok">0%</span>
+                        </div>
+                    </div>
+                    <ul class="kpi-mini-lista">
+                        <li><span id="prep-noshow-pct-lbl">0% del día</span></li>
+                        <li>Reagendados: <strong id="prep-noshow-reag" style="color:var(--color-ok);">0</strong></li>
+                        <li>No reag.: <strong id="prep-noshow-noreag" style="color:var(--color-error);">0</strong></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="prep-analisis-bar" id="prep-analisis-bar">
+                <div class="prep-analisis-meta" id="prep-analisis-resumen">
+                    <span class="status-pill">Análisis No Show (mes ± 15 días)</span>
+                    <span>Sin reincidencias detectadas en este filtro.</span>
+                </div>
+                <button type="button" id="btnPrepikingReincidentes" class="btn-pildora">Alertas No Show (0)</button>
             </div>
 
             <div class="tarjeta-panel">
@@ -430,10 +501,11 @@
                                 <th>Placas</th>
                                 <th style="text-align:left;">Servicio</th>
                                 <th>Asistió</th>
+                                <th>Seguimiento No Show</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-prepiking-admin">
-                            <tr><td colspan="10" style="padding:20px; color:var(--texto-secundario);">Cargando Prepiking...</td></tr>
+                            <tr><td colspan="11" style="padding:20px; color:var(--texto-secundario);">Cargando Prepiking...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -514,37 +586,40 @@
                     <div class="admin-kpi-val" id="aud-citas" style="color:var(--color-ok);">0</div>
                     <div class="admin-kpi-sub" id="aud-seg-perd">Seg: 0 · Perd: 0 · Efect: 0%</div>
                 </div>
-                <div class="admin-kpi-box">
+                <div class="admin-kpi-box clickable" id="kpiAuditoriaAlertas" title="Clic para inspeccionar alertas del día">
                     <div class="admin-kpi-lbl">Alertas Detectadas</div>
                     <div class="admin-kpi-val" id="aud-alertas" style="color:var(--color-error);">0</div>
                     <div class="admin-kpi-sub" id="aud-ritmo-prom">Ritmo prom: --</div>
                 </div>
             </div>
 
-            <!-- BITÁCORA Y BANDERAS ROJAS UNIFICADAS -->
-            <div class="tarjeta-panel" style="margin-bottom:16px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-                    <h3 class="panel-subtitulo" style="margin:0;">Bitácora y Alertas del Día</h3>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <div id="auditoria-resumen-alertas" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
-                        <button type="button" id="btnFiltroSoloAlertas" class="btn-pildora">Solo Alertas</button>
+            <!-- GRÁFICAS DE BITÁCORA Y ALERTAS DEL DÍA (DETALLE EN MODAL AL DAR CLIC) -->
+            <div class="auditoria-grid-graficas">
+                <div class="admin-chart-card">
+                    <div class="admin-chart-head" style="flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <h3>Actividad y Alertas por Hora</h3>
+                            <span style="font-size:0.71rem; color:var(--texto-secundario);">Clic en una barra para ver los movimientos de esa hora</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span id="auditoria-hueco-max" class="status-pill">Hueco máx: --</span>
+                            <button type="button" id="btnVerBitacoraModal" class="btn-pildora">Ver Bitácora (0)</button>
+                        </div>
+                    </div>
+                    <div class="admin-chart-canvas-wrap" style="height:265px;">
+                        <canvas id="chartAuditoriaHoras"></canvas>
                     </div>
                 </div>
-                <div class="tabla-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Hora</th>
-                                <th>Base</th>
-                                <th style="text-align:left;">Cliente / VIN</th>
-                                <th>Acción</th>
-                                <th style="text-align:left;">Comentario / Alerta</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tbody-auditoria-eventos">
-                            <tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">Sin movimientos registrados para esta fecha.</td></tr>
-                        </tbody>
-                    </table>
+
+                <div class="admin-chart-card">
+                    <div class="admin-chart-head" style="flex-wrap:wrap; gap:8px;">
+                        <h3>Banderas Rojas</h3>
+                        <button type="button" id="btnFiltroSoloAlertas" class="btn-pildora">Ver Alertas</button>
+                    </div>
+                    <div id="auditoria-resumen-alertas" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
+                    <div class="admin-chart-canvas-wrap" style="height:225px;">
+                        <canvas id="chartAuditoriaAlertas"></canvas>
+                    </div>
                 </div>
             </div>
 
@@ -607,6 +682,55 @@
                     <thead><tr><th style="text-align:left;">Cliente</th><th>Teléfono</th><th>Vehículo</th><th>Fecha Orig.</th><th>Motivo</th></tr></thead>
                     <tbody id="modal-tbody"></tbody>
                 </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="auditoria-modal" class="fondo-modal" onclick="if(event.target === this) this.style.display='none'">
+        <div class="caja-modal" style="max-width:960px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                <div>
+                    <h3 id="auditoria-modal-titulo" style="margin:0; font-size:1.25rem;">Detalle de Bitácora</h3>
+                    <div id="auditoria-modal-sub" style="font-size:0.75rem; color:var(--texto-secundario); margin-top:2px;"></div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="btnModalAudTodos" class="btn-pildora">Todos</button>
+                    <button type="button" id="btnModalAudAlertas" class="btn-pildora">Solo Alertas</button>
+                    <button type="button" class="btn-pildora" onclick="document.getElementById('auditoria-modal').style.display='none'">✕</button>
+                </div>
+            </div>
+            <div class="tabla-scroll" style="max-height:430px;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Hora</th>
+                            <th>Base</th>
+                            <th style="text-align:left;">Cliente / VIN</th>
+                            <th>Acción</th>
+                            <th style="text-align:left;">Comentario / Alerta</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-auditoria-eventos">
+                        <tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">Sin movimientos registrados para esta fecha.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="carpeta-modal" class="fondo-modal" onclick="if(event.target === this) this.style.display='none'">
+        <div class="caja-modal" style="max-width:680px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <div>
+                    <h3 style="margin:0; font-size:1.25rem;">Detección Automática de Carpeta</h3>
+                    <div id="carpeta-modal-sub" style="font-size:0.75rem; color:var(--texto-secundario); margin-top:2px;">Confirma qué Excel corresponde a cada reporte</div>
+                </div>
+                <button type="button" class="btn-pildora" onclick="document.getElementById('carpeta-modal').style.display='none'">✕</button>
+            </div>
+            <div id="carpeta-modal-lista" style="max-height:340px; overflow-y:auto; margin-bottom:14px;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-pildora" onclick="document.getElementById('carpeta-modal').style.display='none'">Cancelar</button>
+                <button type="button" id="btnConfirmarCargaCarpeta" class="btn-oscuro">✓ Cargar seleccionados</button>
             </div>
         </div>
     </div>

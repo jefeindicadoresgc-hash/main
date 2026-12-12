@@ -1,11 +1,15 @@
 // =====================================================================
 // ARCHIVO: /JS/auditoria_citas.js
-// OBJETIVO: Auditoría de Citas (Meta vs Contactados, Bitácora Unificada e Historial)
+// OBJETIVO: Auditoría de Citas (Gráficas por Hora/Alertas, Modal e Historial)
 // =====================================================================
 
 // #region 1. ESTADO Y UTILIDADES
 let auditoriaEventosActuales = [];
-let soloAlertasActivo = false;
+let auditoriaAlertasActuales = [];
+let auditoriaFechaActual = '';
+let filtroModalAuditoria = { soloAlertas: false, hora: null };
+let chartAuditoriaHorasInst = null;
+let chartAuditoriaAlertasInst = null;
 
 function getFechaHoyISOAuditoria() {
     const hoy = new Date();
@@ -38,6 +42,19 @@ function actualizarBadgeAuditoria(cantidad) {
     badge.innerText = cantidad;
     badge.classList.toggle('oculto', cantidad <= 0);
 }
+
+function extraerHoraEnteraEvento(ev) {
+    const m = String(ev?.hora || '').match(/^(\d{1,2})/);
+    if (m) {
+        const h = parseInt(m[1], 10);
+        if (!isNaN(h) && h >= 0 && h <= 23) return h;
+    }
+    if (ev?.ts) {
+        const d = new Date(ev.ts);
+        if (!isNaN(d.getTime())) return d.getHours();
+    }
+    return null;
+}
 // #endregion
 
 // #region 2. CONSULTA DEL DÍA E HISTORIAL DEL MES (FIRESTORE CRM)
@@ -46,6 +63,7 @@ window.cargarAuditoriaCitas = function (fechaForzada = null, cargarHist = true) 
 
     const inputFecha = document.getElementById('auditoria-fecha');
     const fecha = fechaForzada || inputFecha?.value || getFechaHoyISOAuditoria();
+    auditoriaFechaActual = fecha;
     if (inputFecha) inputFecha.value = fecha;
 
     const lblAct = document.getElementById('auditoria-ultima-act');
@@ -103,7 +121,7 @@ window.cargarHistorialAuditoriaMes = function () {
                 const alertas = window.parseNumero(d.total_alertas) || (Array.isArray(d.alertas) ? d.alertas.length : 0);
 
                 return `
-                    <tr style="cursor:pointer;" title="Clic para ver bitácora de este día" onclick="window.cargarAuditoriaCitas('${window.escapeHTML(d.fecha)}', false)">
+                    <tr style="cursor:pointer;" title="Clic para ver gráficas de este día" onclick="window.cargarAuditoriaCitas('${window.escapeHTML(d.fecha)}', false)">
                         <td><strong>${window.escapeHTML(d.fecha || '-')}</strong></td>
                         <td>${meta}</td>
                         <td style="font-weight:700;">${cont}</td>
@@ -119,9 +137,10 @@ window.cargarHistorialAuditoriaMes = function () {
 };
 // #endregion
 
-// #region 3. RENDERIZADO DE KPIS, RESUMEN DE ALERTAS Y BITÁCORA UNIFICADA
+// #region 3. RENDERIZADO DE KPIS, GRÁFICAS POR HORA Y ALERTAS
 function renderizarAuditoriaVacia(fecha) {
     auditoriaEventosActuales = [];
+    auditoriaAlertasActuales = [];
     if (fecha === getFechaHoyISOAuditoria()) actualizarBadgeAuditoria(0);
 
     if (document.getElementById('auditoria-ultima-act')) document.getElementById('auditoria-ultima-act').innerText = `Sin actividad el ${fecha}`;
@@ -133,12 +152,14 @@ function renderizarAuditoriaVacia(fecha) {
     if (document.getElementById('aud-seg-perd')) document.getElementById('aud-seg-perd').innerText = 'Seg: 0 · Perd: 0 · Efect: 0%';
     if (document.getElementById('aud-alertas')) document.getElementById('aud-alertas').innerText = '0';
     if (document.getElementById('aud-ritmo-prom')) document.getElementById('aud-ritmo-prom').innerText = 'Ritmo prom: --';
+    if (document.getElementById('auditoria-hueco-max')) document.getElementById('auditoria-hueco-max').innerText = 'Hueco máx: --';
+    if (document.getElementById('btnVerBitacoraModal')) document.getElementById('btnVerBitacoraModal').innerText = 'Ver Bitácora (0)';
 
     const resEl = document.getElementById('auditoria-resumen-alertas');
     if (resEl) resEl.innerHTML = `<span class="status-pill" style="color:var(--color-ok);">✓ Sin banderas rojas</span>`;
 
-    const tbEventos = document.getElementById('tbody-auditoria-eventos');
-    if (tbEventos) tbEventos.innerHTML = `<tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">Sin movimientos registrados el ${window.escapeHTML(fecha)}.</td></tr>`;
+    dibujarGraficaAuditoriaHoras([]);
+    dibujarGraficaAuditoriaAlertas({ RAFAGA: 0, DOBLE_TOQUE: 0, ADELANTADO: 0, REPETITIVO: 0 }, 0);
 }
 
 function renderizarAuditoriaDatos(data, fecha) {
@@ -156,12 +177,15 @@ function renderizarAuditoriaDatos(data, fecha) {
     const totalAlertas = window.parseNumero(data.total_alertas) || alertasArr.length;
 
     auditoriaEventosActuales = eventosArr;
+    auditoriaAlertasActuales = alertasArr;
     if (fecha === getFechaHoyISOAuditoria()) actualizarBadgeAuditoria(totalAlertas);
 
-    // Calcular inicio, fin y ritmo promedio
+    // Calcular inicio, fin, ritmo promedio y hueco máximo sin actividad
     let inicioStr = '--:--';
     let finStr = data.ultima_actividad ? String(data.ultima_actividad).slice(0, 5) : '--:--';
     let ritmoStr = '--';
+    let huecoMaxStr = '--';
+    let huecoMaxMin = 0;
 
     if (eventosArr.length > 0) {
         const ordenAsc = [...eventosArr].sort((a, b) => (a.ts || 0) - (b.ts || 0));
@@ -171,6 +195,28 @@ function renderizarAuditoriaDatos(data, fecha) {
         if (ordenAsc.length >= 2) {
             const diffMin = ((ordenAsc[ordenAsc.length - 1].ts - ordenAsc[0].ts) / 60000) / (ordenAsc.length - 1);
             ritmoStr = diffMin < 1 ? `${Math.round(diffMin * 60)} seg / cliente` : `${diffMin.toFixed(1)} min / cliente`;
+
+            let maxGap = 0;
+            let gapIni = '';
+            let gapFin = '';
+            for (let i = 1; i < ordenAsc.length; i++) {
+                if (ordenAsc[i].ts && ordenAsc[i - 1].ts) {
+                    const g = (ordenAsc[i].ts - ordenAsc[i - 1].ts) / 60000;
+                    if (g > maxGap) {
+                        maxGap = g;
+                        gapIni = String(ordenAsc[i - 1].hora || '').slice(0, 5);
+                        gapFin = String(ordenAsc[i].hora || '').slice(0, 5);
+                    }
+                }
+            }
+            huecoMaxMin = Math.round(maxGap);
+            if (huecoMaxMin >= 60) {
+                const hrs = Math.floor(huecoMaxMin / 60);
+                const mins = huecoMaxMin % 60;
+                huecoMaxStr = `${hrs}h ${mins}m (${gapIni}-${gapFin})`;
+            } else if (huecoMaxMin > 0) {
+                huecoMaxStr = `${huecoMaxMin} min (${gapIni}-${gapFin})`;
+            }
         }
     }
 
@@ -199,7 +245,16 @@ function renderizarAuditoriaDatos(data, fecha) {
     }
     if (document.getElementById('aud-ritmo-prom')) document.getElementById('aud-ritmo-prom').innerText = `Ritmo prom: ${ritmoStr}`;
 
-    // Resumen compacto de banderas rojas por tipo
+    const elHueco = document.getElementById('auditoria-hueco-max');
+    if (elHueco) {
+        elHueco.innerText = `Hueco máx: ${huecoMaxStr}`;
+        elHueco.style.color = huecoMaxMin >= 60 ? 'var(--color-error)' : (huecoMaxMin >= 30 ? 'var(--color-alerta)' : 'var(--texto-secundario)');
+    }
+    if (document.getElementById('btnVerBitacoraModal')) {
+        document.getElementById('btnVerBitacoraModal').innerText = `Ver Bitácora (${eventosArr.length})`;
+    }
+
+    // Conteo de alertas por tipo
     const conteoTipos = { RAFAGA: 0, DOBLE_TOQUE: 0, ADELANTADO: 0, REPETITIVO: 0 };
     alertasArr.forEach(a => { if (a.codigo && conteoTipos[a.codigo] !== undefined) conteoTipos[a.codigo]++; });
 
@@ -221,19 +276,251 @@ function renderizarAuditoriaDatos(data, fecha) {
         }
     }
 
-    renderizarTablaBitacoraUnificada();
+    dibujarGraficaAuditoriaHoras(eventosArr);
+    dibujarGraficaAuditoriaAlertas(conteoTipos, totalAlertas);
 }
 
-function renderizarTablaBitacoraUnificada() {
+function dibujarGraficaAuditoriaHoras(eventos) {
+    const canvas = document.getElementById('chartAuditoriaHoras');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    let minHora = 8;
+    let maxHora = 19;
+    const porHora = {};
+
+    eventos.forEach(ev => {
+        const h = extraerHoraEnteraEvento(ev);
+        if (h === null) return;
+        if (h < minHora) minHora = h;
+        if (h > maxHora) maxHora = h;
+        if (!porHora[h]) porHora[h] = { citas: 0, seg: 0, perd: 0, alertas: 0 };
+
+        if (ev.tipo === 'EXITO_CITA') porHora[h].citas++;
+        else if (ev.tipo === 'CONFIRMAR_PAUSA') porHora[h].perd++;
+        else porHora[h].seg++;
+
+        if (Array.isArray(ev.alertas) && ev.alertas.length > 0) {
+            porHora[h].alertas += ev.alertas.length;
+        }
+    });
+
+    const horasRango = [];
+    for (let h = minHora; h <= maxHora; h++) horasRango.push(h);
+
+    const labels = horasRango.map(h => `${String(h).padStart(2, '0')}:00`);
+    const dataCitas = horasRango.map(h => porHora[h]?.citas || 0);
+    const dataSeg = horasRango.map(h => porHora[h]?.seg || 0);
+    const dataPerd = horasRango.map(h => porHora[h]?.perd || 0);
+    const dataAlertas = horasRango.map(h => porHora[h]?.alertas || 0);
+
+    try {
+        if (chartAuditoriaHorasInst) chartAuditoriaHorasInst.destroy();
+        chartAuditoriaHorasInst = new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Citas Agendadas',
+                        data: dataCitas,
+                        backgroundColor: '#256d47',
+                        borderRadius: 4,
+                        stack: 'gestiones'
+                    },
+                    {
+                        label: 'Seguimientos',
+                        data: dataSeg,
+                        backgroundColor: '#181818',
+                        borderRadius: 4,
+                        stack: 'gestiones'
+                    },
+                    {
+                        label: 'Perdidos',
+                        data: dataPerd,
+                        backgroundColor: '#b83227',
+                        borderRadius: 4,
+                        stack: 'gestiones'
+                    },
+                    {
+                        type: 'line',
+                        label: 'Alertas',
+                        data: dataAlertas,
+                        stack: 'alertas',
+                        borderColor: '#d97706',
+                        backgroundColor: '#d97706',
+                        borderWidth: 2,
+                        tension: 0.2,
+                        pointRadius: dataAlertas.map(v => v > 0 ? 5 : 0),
+                        pointHoverRadius: 7,
+                        pointBackgroundColor: '#b83227',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.5
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                onClick: (_evt, elements) => {
+                    if (!elements || !elements.length) return;
+                    const idx = elements[0].index;
+                    const horaClic = horasRango[idx];
+                    if (horaClic !== undefined) {
+                        window.abrirModalAuditoria({ soloAlertas: false, hora: horaClic });
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'end',
+                        labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'circle', color: '#5c5950' }
+                    },
+                    tooltip: {
+                        backgroundColor: '#181818',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            title: (items) => items.length ? `Franja ${items[0].label} - ${items[0].label.slice(0, 2)}:59` : '',
+                            afterBody: () => ['(Clic en la barra para ver el detalle)']
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        stacked: true,
+                        grid: { display: false },
+                        ticks: { color: '#5c5950', font: { family: "'Inter', sans-serif", size: 11, weight: '600' } }
+                    },
+                    y: {
+                        stacked: true,
+                        beginAtZero: true,
+                        suggestedMax: 4,
+                        grid: { color: '#ece8dc' },
+                        border: { display: false },
+                        ticks: { stepSize: 1, precision: 0, color: '#5c5950' }
+                    }
+                }
+            }
+        });
+    } catch (err) {
+        console.error('Error renderizando gráfica Auditoría por Hora:', err);
+    }
+}
+
+function dibujarGraficaAuditoriaAlertas(conteoTipos, totalAlertas) {
+    const canvas = document.getElementById('chartAuditoriaAlertas');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    const labels = ['Ráfaga', 'Doble Toque', 'Adelantado', 'Repetitivo'];
+    const valores = [
+        conteoTipos.RAFAGA || 0,
+        conteoTipos.DOBLE_TOQUE || 0,
+        conteoTipos.ADELANTADO || 0,
+        conteoTipos.REPETITIVO || 0
+    ];
+
+    try {
+        if (chartAuditoriaAlertasInst) chartAuditoriaAlertasInst.destroy();
+        chartAuditoriaAlertasInst = new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [{
+                    label: 'Alertas',
+                    data: valores,
+                    backgroundColor: valores.map(v => v > 0 ? '#b83227' : '#ece8dc'),
+                    borderRadius: 6,
+                    barThickness: 18
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: () => {
+                    if (totalAlertas > 0) window.abrirModalAuditoria({ soloAlertas: true, hora: null });
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#181818',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => ` ${ctx.parsed.x} evento(s)`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        suggestedMax: Math.max(...valores, 3),
+                        grid: { color: '#ece8dc' },
+                        ticks: { stepSize: 1, precision: 0, color: '#5c5950' }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { color: '#181818', font: { family: "'Inter', sans-serif", size: 11, weight: '600' } }
+                    }
+                }
+            }
+        });
+    } catch (err) {
+        console.error('Error renderizando gráfica Auditoría Alertas:', err);
+    }
+}
+// #endregion
+
+// #region 4. MODAL DE DETALLE (BAJO DEMANDA)
+window.abrirModalAuditoria = function (opciones = {}) {
+    filtroModalAuditoria = {
+        soloAlertas: Boolean(opciones.soloAlertas),
+        hora: opciones.hora !== undefined ? opciones.hora : null
+    };
+    renderizarTablaBitacoraModal();
+    const modal = document.getElementById('auditoria-modal');
+    if (modal) modal.style.display = 'flex';
+};
+
+function renderizarTablaBitacoraModal() {
     const tbEventos = document.getElementById('tbody-auditoria-eventos');
+    const tituloEl = document.getElementById('auditoria-modal-titulo');
+    const subEl = document.getElementById('auditoria-modal-sub');
+    const btnTodos = document.getElementById('btnModalAudTodos');
+    const btnAlertas = document.getElementById('btnModalAudAlertas');
     if (!tbEventos) return;
 
-    const lista = soloAlertasActivo
-        ? auditoriaEventosActuales.filter(ev => Array.isArray(ev.alertas) && ev.alertas.length > 0)
-        : auditoriaEventosActuales;
+    let lista = auditoriaEventosActuales;
+    if (filtroModalAuditoria.hora !== null) {
+        lista = lista.filter(ev => extraerHoraEnteraEvento(ev) === filtroModalAuditoria.hora);
+    }
+    if (filtroModalAuditoria.soloAlertas) {
+        lista = lista.filter(ev => Array.isArray(ev.alertas) && ev.alertas.length > 0);
+    }
+
+    if (tituloEl) {
+        if (filtroModalAuditoria.hora !== null) {
+            const hh = String(filtroModalAuditoria.hora).padStart(2, '0');
+            tituloEl.innerText = `Bitácora · ${hh}:00 a ${hh}:59`;
+        } else if (filtroModalAuditoria.soloAlertas) {
+            tituloEl.innerText = 'Alertas y Banderas Rojas del Día';
+        } else {
+            tituloEl.innerText = 'Bitácora Completa del Día';
+        }
+    }
+    if (subEl) {
+        subEl.innerText = `Fecha: ${auditoriaFechaActual || '-'} · Mostrando ${lista.length} movimiento(s)`;
+    }
+    if (btnTodos) btnTodos.classList.toggle('pildora-activa', !filtroModalAuditoria.soloAlertas);
+    if (btnAlertas) {
+        btnAlertas.style.background = filtroModalAuditoria.soloAlertas ? 'var(--color-error)' : '';
+        btnAlertas.style.color = filtroModalAuditoria.soloAlertas ? '#ffffff' : '';
+        btnAlertas.style.borderColor = filtroModalAuditoria.soloAlertas ? 'var(--color-error)' : '';
+    }
 
     if (lista.length === 0) {
-        tbEventos.innerHTML = `<tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">${soloAlertasActivo ? 'No hay eventos con banderas rojas en este día.' : 'Sin movimientos registrados.'}</td></tr>`;
+        tbEventos.innerHTML = `<tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">${filtroModalAuditoria.soloAlertas ? 'No hay eventos con banderas rojas en este filtro.' : 'Sin movimientos registrados para este horario.'}</td></tr>`;
         return;
     }
 
@@ -262,7 +549,7 @@ function renderizarTablaBitacoraUnificada() {
 }
 // #endregion
 
-// #region 4. INICIALIZACIÓN Y EVENTOS
+// #region 5. INICIALIZACIÓN Y EVENTOS
 document.addEventListener('DOMContentLoaded', () => {
     const hoyISO = getFechaHoyISOAuditoria();
     const inputFecha = document.getElementById('auditoria-fecha');
@@ -280,16 +567,27 @@ document.addEventListener('DOMContentLoaded', () => {
         window.cargarAuditoriaCitas(null, true);
     });
 
-    const btnSoloAlertas = document.getElementById('btnFiltroSoloAlertas');
-    if (btnSoloAlertas) {
-        btnSoloAlertas.addEventListener('click', () => {
-            soloAlertasActivo = !soloAlertasActivo;
-            btnSoloAlertas.style.background = soloAlertasActivo ? 'var(--color-error)' : '';
-            btnSoloAlertas.style.color = soloAlertasActivo ? '#ffffff' : '';
-            btnSoloAlertas.style.borderColor = soloAlertasActivo ? 'var(--color-error)' : '';
-            renderizarTablaBitacoraUnificada();
-        });
-    }
+    document.getElementById('btnVerBitacoraModal')?.addEventListener('click', () => {
+        window.abrirModalAuditoria({ soloAlertas: false, hora: null });
+    });
+
+    document.getElementById('btnFiltroSoloAlertas')?.addEventListener('click', () => {
+        window.abrirModalAuditoria({ soloAlertas: true, hora: null });
+    });
+
+    document.getElementById('kpiAuditoriaAlertas')?.addEventListener('click', () => {
+        window.abrirModalAuditoria({ soloAlertas: true, hora: null });
+    });
+
+    document.getElementById('btnModalAudTodos')?.addEventListener('click', () => {
+        filtroModalAuditoria.soloAlertas = false;
+        renderizarTablaBitacoraModal();
+    });
+
+    document.getElementById('btnModalAudAlertas')?.addEventListener('click', () => {
+        filtroModalAuditoria.soloAlertas = true;
+        renderizarTablaBitacoraModal();
+    });
 
     document.getElementById('select-mes')?.addEventListener('change', () => {
         if (window.vistaAdminActual === 'auditoria') window.cargarHistorialAuditoriaMes();
@@ -300,26 +598,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 1 lectura ligera al iniciar para encender el badge rojo si hoy hubo alertas
     setTimeout(() => window.cargarAuditoriaCitas(hoyISO, false), 900);
-});
-// #endregion
-document.addEventListener('DOMContentLoaded', () => {
-    const hoyISO = getFechaHoyISOAuditoria();
-    const inputFecha = document.getElementById('auditoria-fecha');
-    if (inputFecha) {
-        inputFecha.value = hoyISO;
-        inputFecha.addEventListener('change', () => window.cargarAuditoriaCitas());
-    }
-
-    document.getElementById('btnAuditoriaHoy')?.addEventListener('click', () => {
-        if (inputFecha) inputFecha.value = getFechaHoyISOAuditoria();
-        window.cargarAuditoriaCitas();
-    });
-
-    document.getElementById('btnAuditoriaRefrescar')?.addEventListener('click', () => {
-        window.cargarAuditoriaCitas();
-    });
-
-    // 1 sola lectura ligera al abrir el tablero para encender el badge rojo si hoy hubo alertas
-    setTimeout(() => window.cargarAuditoriaCitas(hoyISO), 900);
 });
 // #endregion

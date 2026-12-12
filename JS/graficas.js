@@ -6,8 +6,12 @@ const instanciasGraficas = {
     taller: null,
     citasDiarias: null,
     noShowDiarios: null,
-    sleepingDiarios: null
+    sleepingDiarios: null,
+    rentabilidadLineas: null
 };
+
+window.modoGraficaRentabilidad = 'total'; // 'total' | 'divisiones'
+window.divisionGraficaRentabilidad = 'ALL';
 
 const PALETA = {
     negro: '#181818',
@@ -424,6 +428,11 @@ window.dibujarGraficaCitasDiarias = function () {
                     padding: 10,
                     cornerRadius: 8,
                     callbacks: {
+                        title: (items) => {
+                            if (!hayDatos || !items.length) return '';
+                            const idx = items[0].dataIndex;
+                            return (dataCitas.diasCompletos && dataCitas.diasCompletos[idx]) || items[0].label;
+                        },
                         label: (ctx) => {
                             const val = ctx.parsed.y || 0;
                             const estado = val < LCI ? ' (Bajo mínimo)' : (val > LCS ? ' (Sobre máximo)' : ' (En control)');
@@ -498,6 +507,11 @@ window.dibujarGraficaNoShowDiarios = function () {
                     padding: 10,
                     cornerRadius: 8,
                     callbacks: {
+                        title: (items) => {
+                            if (!hayDatos || !items.length) return '';
+                            const idx = items[0].dataIndex;
+                            return (dataCitas.diasCompletos && dataCitas.diasCompletos[idx]) || items[0].label;
+                        },
                         label: (ctx) => ` No Show: ${ctx.parsed.y || 0}`
                     }
                 }
@@ -576,6 +590,375 @@ window.dibujarGraficaSleepingDiarios = function () {
 };
 // #endregion
 
+// #region 4C. GRÁFICA DE LÍNEAS: RENTABILIDAD (VENTA S/IVA VS OBJETIVO TOTAL Y POR DIVISIONES)
+function actualizarControlesRentabilidadGrafica() {
+    const modo = window.modoGraficaRentabilidad || 'total';
+    const divSel = window.divisionGraficaRentabilidad || 'ALL';
+
+    const btnTotal = document.getElementById('btnRentModoTotal');
+    const btnDiv = document.getElementById('btnRentModoDiv');
+    const selectDiv = document.getElementById('select-rent-division');
+
+    if (btnTotal) btnTotal.classList.toggle('pildora-activa', modo === 'total' && divSel === 'ALL');
+    if (btnDiv) btnDiv.classList.toggle('pildora-activa', modo === 'divisiones' && divSel === 'ALL');
+    if (selectDiv && selectDiv.value !== divSel) selectDiv.value = divSel;
+}
+
+window.dibujarGraficaRentabilidad = function () {
+    const canvas = document.getElementById('chartRentabilidadLineas');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    const datos = window.datosRentabilidadGrafica || { divisiones: [], totalVenta: 0, totalObjetivo: 0 };
+    const divisiones = Array.isArray(datos.divisiones) ? datos.divisiones : [];
+    const modo = window.modoGraficaRentabilidad || 'total';
+    const divSel = window.divisionGraficaRentabilidad || 'ALL';
+    const tituloEl = document.getElementById('rent-chart-titulo');
+    const pillEl = document.getElementById('rent-chart-estado-pill');
+
+    actualizarControlesRentabilidadGrafica();
+
+    // MODO COMPARATIVO POR DIVISIONES (Todas las divisiones en eje X)
+    if (modo === 'divisiones' && divSel === 'ALL') {
+        const hayDatos = divisiones.length > 0;
+        const labels = hayDatos ? divisiones.map(d => d.nombre) : ['Sin datos'];
+        const ventas = hayDatos ? divisiones.map(d => Math.round(d.ventaSinIva)) : [0];
+        const objetivos = hayDatos ? divisiones.map(d => Math.round(d.objetivo)) : [0];
+
+        const puntosColor = hayDatos
+            ? divisiones.map(d => (d.objetivo > 0 && d.ventaSinIva >= d.objetivo) ? PALETA.verde : PALETA.rojo)
+            : [PALETA.grisTexto];
+
+        const arribaCount = divisiones.filter(d => d.objetivo > 0 && d.ventaSinIva >= d.objetivo).length;
+        const conObjCount = divisiones.filter(d => d.objetivo > 0).length;
+        const alcGlobal = datos.totalObjetivo > 0 ? (datos.totalVenta / datos.totalObjetivo) * 100 : 0;
+
+        if (tituloEl) tituloEl.innerText = 'Rentabilidad · Venta (S/IVA) vs Objetivo por División';
+        if (pillEl) {
+            if (!hayDatos) {
+                pillEl.innerText = 'Carga ventas para visualizar';
+                pillEl.style.color = 'var(--texto-secundario)';
+            } else {
+                const difGlobal = datos.totalVenta - datos.totalObjetivo;
+                pillEl.innerText = `${arribaCount}/${conObjCount || divisiones.length} arriba · Global ${alcGlobal.toFixed(0)}% (${difGlobal >= 0 ? '+' : ''}${window.mxnFormat.format(difGlobal)})`;
+                pillEl.style.color = difGlobal >= 0 ? 'var(--color-ok)' : 'var(--color-error)';
+            }
+        }
+
+        renderizarGrafica('rentabilidadLineas', 'chartRentabilidadLineas', {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Objetivo ($)',
+                        data: objetivos,
+                        borderColor: PALETA.negro,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        borderDash: [6, 4],
+                        tension: 0.2,
+                        pointRadius: 4,
+                        pointBackgroundColor: PALETA.negro,
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.5
+                    },
+                    {
+                        label: 'Venta Real S/IVA ($)',
+                        data: ventas,
+                        borderColor: datos.totalVenta >= datos.totalObjetivo ? PALETA.verde : PALETA.rojo,
+                        backgroundColor: datos.totalVenta >= datos.totalObjetivo ? 'rgba(37, 109, 71, 0.10)' : 'rgba(184, 50, 39, 0.08)',
+                        fill: true,
+                        borderWidth: 2.5,
+                        tension: 0.25,
+                        pointRadius: 6,
+                        pointHoverRadius: 8,
+                        pointBackgroundColor: puntosColor,
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'end',
+                        labels: { boxWidth: 12, usePointStyle: true, pointStyle: 'circle', color: PALETA.grisTexto }
+                    },
+                    tooltip: {
+                        backgroundColor: PALETA.negro,
+                        padding: 11,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => ` ${ctx.dataset.label}: ${window.mxnFormat.format(ctx.parsed.y || 0)}`,
+                            afterBody: (items) => {
+                                if (!hayDatos || !items.length) return '';
+                                const idx = items[0].dataIndex;
+                                const d = divisiones[idx];
+                                if (!d) return '';
+                                const dif = d.ventaSinIva - d.objetivo;
+                                const alc = d.objetivo > 0 ? ((d.ventaSinIva / d.objetivo) * 100).toFixed(1) + '%' : 'N/A';
+                                const estado = dif >= 0 ? '▲ Arriba' : '▼ Abajo';
+                                return [` ${estado}: ${dif >= 0 ? '+' : ''}${window.mxnFormat.format(dif)} (Alcance: ${alc})`];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: PALETA.negro, font: { family: "'Inter', sans-serif", size: 11, weight: '600' } }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: PALETA.bordeGrid },
+                        border: { display: false },
+                        ticks: { color: PALETA.grisTexto, callback: (v) => formatearEjeDinero(v) }
+                    }
+                }
+            }
+        });
+        return;
+    }
+
+    // MODO CURVA DEL MES CON CORTES DIARIOS REALES (TOTAL O UNA DIVISIÓN INDIVIDUAL)
+    let ventaRealActual = datos.totalVenta || 0;
+    let objetivoTotal = datos.totalObjetivo || 0;
+    let etiquetaNombre = 'Total Agencia';
+
+    if (divSel !== 'ALL') {
+        const divObj = divisiones.find(d => d.nombre === divSel);
+        etiquetaNombre = `División ${divSel}`;
+        ventaRealActual = divObj ? divObj.ventaSinIva : 0;
+        objetivoTotal = divObj ? divObj.objetivo : 0;
+    }
+
+    const mesNum = parseInt(document.getElementById('select-mes')?.value || '1', 10) - 1;
+    const anioNum = parseInt(document.getElementById('select-anio')?.value || '2026', 10);
+    const ultimoDiaMes = new Date(anioNum, mesNum + 1, 0).getDate();
+    const hoy = new Date();
+    const esMesActual = (hoy.getFullYear() === anioNum && hoy.getMonth() === mesNum);
+    const esMesPasado = (hoy.getFullYear() > anioNum || (hoy.getFullYear() === anioNum && hoy.getMonth() > mesNum));
+
+    const nombresDia = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const nombresDiaLargo = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const curvaGuardada = window.curvaDiariaRentabilidad || {};
+
+    // Construir días laborales reales del mes (L-S, incluyendo domingos solo si hubo corte ese día)
+    const diasHabiles = [];
+    for (let d = 1; d <= ultimoDiaMes; d++) {
+        const clave = String(d).padStart(2, '0');
+        const diaSem = new Date(anioNum, mesNum, d).getDay();
+        if (diaSem !== 0 || curvaGuardada[clave]) {
+            diasHabiles.push({ dia: d, clave, diaSem });
+        }
+    }
+
+    const totalSlots = Math.max(1, diasHabiles.length);
+    const labels = ['Inicio'];
+    const labelsLargo = ['Inicio de mes'];
+    const serieObjetivo = [0];
+    const serieReal = [0];
+    const radiosReales = [0];
+
+    let cortesRealesCount = 0;
+    let ultimoIdxReal = 0;
+    let ultimoValorReal = 0;
+    let idxHoy = 0;
+
+    diasHabiles.forEach((info, i) => {
+        const slot = i + 1;
+        labels.push(`${nombresDia[info.diaSem]} ${info.dia}`);
+        labelsLargo.push(`${nombresDiaLargo[info.diaSem]} ${info.dia}`);
+        serieObjetivo.push(Math.round((objetivoTotal / totalSlots) * slot));
+
+        if (esMesActual && info.dia <= hoy.getDate()) idxHoy = slot;
+        else if (esMesPasado) idxHoy = totalSlots;
+
+        const corte = curvaGuardada[info.clave];
+        if (corte) {
+            const valCorte = divSel === 'ALL'
+                ? window.parseNumero(corte.totalVenta)
+                : window.parseNumero(corte.divisiones?.[divSel]);
+            serieReal.push(Math.round(valCorte));
+            radiosReales.push(5.5);
+            cortesRealesCount++;
+            ultimoIdxReal = slot;
+            ultimoValorReal = valCorte;
+        } else {
+            serieReal.push(null);
+            radiosReales.push(0);
+        }
+    });
+
+    // Respaldo si el mes tiene venta cargada pero todavía sin cortes en curvaDiaria
+    if (cortesRealesCount === 0 && ventaRealActual > 0) {
+        const slotRespaldo = idxHoy > 0 ? idxHoy : totalSlots;
+        serieReal[slotRespaldo] = Math.round(ventaRealActual);
+        radiosReales[slotRespaldo] = 6;
+        ultimoIdxReal = slotRespaldo;
+        ultimoValorReal = ventaRealActual;
+    }
+
+    // Proyección al cierre desde el último corte real registrado
+    const serieProyeccion = new Array(totalSlots + 1).fill(null);
+    if (ultimoIdxReal > 0 && ultimoIdxReal < totalSlots && ultimoValorReal > 0) {
+        const ritmoReal = ultimoValorReal / ultimoIdxReal;
+        for (let s = ultimoIdxReal; s <= totalSlots; s++) {
+            serieProyeccion[s] = Math.round(ritmoReal * s);
+        }
+    }
+
+    const idxRefComparacion = ultimoIdxReal > 0 ? ultimoIdxReal : (idxHoy > 0 ? idxHoy : totalSlots);
+    const esperadoRef = serieObjetivo[idxRefComparacion] || 0;
+    const difRef = ultimoValorReal - esperadoRef;
+    const vaArriba = objetivoTotal > 0 ? (ultimoValorReal >= esperadoRef) : (ultimoValorReal > 0);
+    const pctVsIdeal = esperadoRef > 0 ? (ultimoValorReal / esperadoRef) * 100 : (objetivoTotal > 0 ? (ultimoValorReal / objetivoTotal) * 100 : 0);
+
+    const colorLineaReal = vaArriba ? PALETA.verde : PALETA.rojo;
+    const colorRellenoReal = vaArriba ? 'rgba(37, 109, 71, 0.12)' : 'rgba(184, 50, 39, 0.10)';
+
+    if (tituloEl) tituloEl.innerText = `Rentabilidad · ${etiquetaNombre} (Curva Real vs Objetivo)`;
+    if (pillEl) {
+        if (ultimoValorReal === 0 && objetivoTotal === 0) {
+            pillEl.innerText = 'Carga ventas u objetivo para visualizar';
+            pillEl.style.color = 'var(--texto-secundario)';
+        } else {
+            const flecha = vaArriba ? '▲ Arriba del objetivo' : '▼ Abajo del objetivo';
+            const txtCortes = cortesRealesCount > 0
+                ? `${cortesRealesCount} corte${cortesRealesCount > 1 ? 's' : ''} real${cortesRealesCount > 1 ? 'es' : ''}`
+                : 'corte actual';
+            pillEl.innerText = `${flecha} (${difRef >= 0 ? '+' : ''}${window.mxnFormat.format(difRef)} · ${pctVsIdeal.toFixed(0)}%) · ${txtCortes}`;
+            pillEl.style.color = vaArriba ? 'var(--color-ok)' : 'var(--color-error)';
+        }
+    }
+
+    const pluginLineaDiaHoy = {
+        id: 'lineaDiaHoyRentabilidad',
+        afterDatasetsDraw(chart) {
+            const marca = idxHoy > 0 ? idxHoy : ultimoIdxReal;
+            if (marca <= 0 || marca > totalSlots) return;
+            const { ctx, chartArea: { top, bottom }, scales: { x } } = chart;
+            const xPos = x.getPixelForValue(marca);
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = PALETA.grisTexto;
+            ctx.moveTo(xPos, top);
+            ctx.lineTo(xPos, bottom);
+            ctx.stroke();
+
+            ctx.fillStyle = PALETA.negro;
+            ctx.font = "700 10px 'Inter', sans-serif";
+            ctx.textAlign = 'center';
+            ctx.fillText(esMesActual ? `HOY (${labels[marca]})` : labels[marca], xPos, top - 6);
+            ctx.restore();
+        }
+    };
+
+    renderizarGrafica('rentabilidadLineas', 'chartRentabilidadLineas', {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Objetivo Ideal ($)',
+                    data: serieObjetivo,
+                    borderColor: PALETA.negro,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [6, 4],
+                    tension: 0,
+                    pointRadius: (ctx) => (ctx.dataIndex === totalSlots ? 4 : 0),
+                    pointBackgroundColor: PALETA.negro,
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 1.5
+                },
+                {
+                    label: 'Venta Real S/IVA ($)',
+                    data: serieReal,
+                    borderColor: colorLineaReal,
+                    backgroundColor: colorRellenoReal,
+                    fill: true,
+                    spanGaps: true,
+                    borderWidth: 3,
+                    tension: 0.18,
+                    pointRadius: radiosReales,
+                    pointHoverRadius: 7,
+                    pointBackgroundColor: colorLineaReal,
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 2
+                },
+                {
+                    label: 'Proyección al Cierre ($)',
+                    data: serieProyeccion,
+                    borderColor: colorLineaReal,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [4, 4],
+                    spanGaps: true,
+                    tension: 0,
+                    pointRadius: (ctx) => (ctx.dataIndex === totalSlots ? 4.5 : 0),
+                    pointBackgroundColor: colorLineaReal,
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 1.5
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 18, right: 12 } },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: {
+                    position: 'top',
+                    align: 'end',
+                    labels: { boxWidth: 12, usePointStyle: true, pointStyle: 'circle', color: PALETA.grisTexto }
+                },
+                tooltip: {
+                    backgroundColor: PALETA.negro,
+                    padding: 11,
+                    cornerRadius: 8,
+                    callbacks: {
+                        title: (items) => {
+                            if (!items.length) return '';
+                            const idx = items[0].dataIndex;
+                            return labelsLargo[idx] || items[0].label;
+                        },
+                        label: (ctx) => {
+                            if (ctx.parsed.y === null || ctx.parsed.y === undefined) return null;
+                            return ` ${ctx.dataset.label}: ${window.mxnFormat.format(ctx.parsed.y)}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: PALETA.grisTexto,
+                        maxTicksLimit: 12,
+                        font: { family: "'Inter', sans-serif", size: 11, weight: '600' }
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: PALETA.bordeGrid },
+                    border: { display: false },
+                    ticks: { color: PALETA.grisTexto, callback: (v) => formatearEjeDinero(v) }
+                }
+            }
+        },
+        plugins: [pluginLineaDiaHoy]
+    });
+};
+// #endregion
+
 // #region 5. ORQUESTADOR GLOBAL
 window.actualizarGraficas = function (forzar = false) {
     if (!forzar && window.vistaAdminActual && window.vistaAdminActual !== 'dashboard') return;
@@ -590,6 +973,27 @@ window.actualizarGraficas = function (forzar = false) {
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-    setTimeout(() => window.actualizarGraficas(true), 600);
+    document.getElementById('btnRentModoTotal')?.addEventListener('click', () => {
+        window.modoGraficaRentabilidad = 'total';
+        window.divisionGraficaRentabilidad = 'ALL';
+        window.dibujarGraficaRentabilidad();
+    });
+    document.getElementById('btnRentModoDiv')?.addEventListener('click', () => {
+        window.modoGraficaRentabilidad = 'divisiones';
+        window.divisionGraficaRentabilidad = 'ALL';
+        window.dibujarGraficaRentabilidad();
+    });
+    document.getElementById('select-rent-division')?.addEventListener('change', (e) => {
+        window.divisionGraficaRentabilidad = e.target.value || 'ALL';
+        if (window.divisionGraficaRentabilidad !== 'ALL') {
+            window.modoGraficaRentabilidad = 'total';
+        }
+        window.dibujarGraficaRentabilidad();
+    });
+
+    setTimeout(() => {
+        window.actualizarGraficas(true);
+        window.dibujarGraficaRentabilidad();
+    }, 600);
 });
 // #endregion

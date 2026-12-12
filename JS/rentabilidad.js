@@ -2,8 +2,10 @@
 window.objAnioPasado = {};
 window.objFilaMemoria = {};
 window.objOrdenesFacturadas = {};
+window.curvaDiariaRentabilidad = {};
 window.ordenesNormalesCount = 0;
 window.ultimoExcelOrdenes = null;
+let archivosCarpetaPendientes = [];
 // #endregion
 
 // #region 2. TELEMETRÍA DE ÓRDENES AL DÍA (FIREBASE EN VIVO)
@@ -202,12 +204,33 @@ window.extraerDatosDeResumen = function (rows) {
 
     window.datosRentabilidad.items.push({ nombre: 'Internas', ventaBruta: 0, costo: 0, utilidad: 0 });
     window.datosRentabilidad.totalGlobal = totalVentasC_IVA;
+    window.registrarCorteDiarioRentabilidad();
     window.calcularRentabilidad();
-    window.mostrarToast("Reporte de ventas procesado.");
+    window.mostrarToast("Reporte de ventas procesado y corte del día registrado.");
 };
 // #endregion
 
 // #region 3.2 ÓRDENES FACTURADAS
+window.extraerOrdenesFacturadasDesdeRows = function (jsonRows, mostrarAviso = true) {
+    const conteo = { 'Aseguradoras': 0, 'Garantías': 0, 'Normal': 0, 'Previas': 0, 'Seminuevos': 0, 'Internas': 0 };
+    for (let i = jsonRows.length - 1; i >= 0; i--) {
+        const fila = jsonRows[i] || [];
+        const col0 = String(fila[0] || "").toUpperCase();
+        const val = Math.round(window.parseNumero(fila[1]) || window.parseNumero(fila[2]) || window.parseNumero(fila[3]));
+        if (col0.includes("ASEGURADORA")) conteo['Aseguradoras'] = val;
+        else if (col0.includes("GARANTIA") || col0.includes("GARANTÍA")) conteo['Garantías'] = val;
+        else if (col0.includes("NORMAL")) conteo['Normal'] = val;
+        else if (col0.includes("PREVIA")) conteo['Previas'] = val;
+        else if (col0.includes("SEMINUEVO")) conteo['Seminuevos'] = val;
+        else if (col0.includes("INTERNA")) conteo['Internas'] = val;
+    }
+    window.objOrdenesFacturadas = conteo;
+    window.calcularRentabilidad();
+
+    if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
+    if (mostrarAviso) window.mostrarToast("Órdenes facturadas cargadas.");
+};
+
 window.procesarExcelOrdenesFacturadas = function (event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -217,24 +240,7 @@ window.procesarExcelOrdenesFacturadas = function (event) {
             const data = new Uint8Array(e.target.result);
             const workbook = XLSX.read(data, { type: 'array' });
             const jsonRows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
-
-            const conteo = { 'Aseguradoras': 0, 'Garantías': 0, 'Normal': 0, 'Previas': 0, 'Seminuevos': 0, 'Internas': 0 };
-            for (let i = jsonRows.length - 1; i >= 0; i--) {
-                const fila = jsonRows[i] || [];
-                const col0 = String(fila[0] || "").toUpperCase();
-                const val = Math.round(window.parseNumero(fila[1]) || window.parseNumero(fila[2]) || window.parseNumero(fila[3]));
-                if (col0.includes("ASEGURADORA")) conteo['Aseguradoras'] = val;
-                else if (col0.includes("GARANTIA") || col0.includes("GARANTÍA")) conteo['Garantías'] = val;
-                else if (col0.includes("NORMAL")) conteo['Normal'] = val;
-                else if (col0.includes("PREVIA")) conteo['Previas'] = val;
-                else if (col0.includes("SEMINUEVO")) conteo['Seminuevos'] = val;
-                else if (col0.includes("INTERNA")) conteo['Internas'] = val;
-            }
-            window.objOrdenesFacturadas = conteo;
-            window.calcularRentabilidad();
-
-            if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
-            window.mostrarToast("Órdenes facturadas cargadas.");
+            window.extraerOrdenesFacturadasDesdeRows(jsonRows, true);
         } catch (err) {
             console.error("Error leyendo órdenes facturadas:", err);
             window.mostrarToast("No se pudo leer el archivo de órdenes facturadas.");
@@ -242,6 +248,205 @@ window.procesarExcelOrdenesFacturadas = function (event) {
     };
     reader.readAsArrayBuffer(file);
     event.target.value = '';
+};
+// #endregion
+
+// #region 3.3 CARGA INTELIGENTE DE CARPETA (DETECCIÓN AUTOMÁTICA DE EXCEL)
+function detectarTipoExcelRentabilidad(nombreArchivo, rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return 'ignorar';
+
+    // 1. Verificar firma de Reporte de Ventas (cabecera con NORMAL + TOTAL y 2 filas debajo)
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const filaTexto = (rows[i] || []).join(" ").toUpperCase();
+        if (filaTexto.includes("NORMAL") && filaTexto.includes("TOTAL") && rows[i + 1] && rows[i + 2]) {
+            const headers = rows[i].map(c => String(c || '').toUpperCase());
+            const tieneSecciones = headers.some(c => c.includes('ASEGURADORA') || c.includes('GARANTIA') || c.includes('PREVIA'));
+            if (tieneSecciones) return 'ventas';
+        }
+    }
+
+    // 2. Verificar firma de Órdenes Facturadas (secciones en col 0 + conteos numéricos en cols 1..3)
+    let coincidenciasOrdenes = 0;
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const fila = rows[i] || [];
+        const col0 = String(fila[0] || '').toUpperCase();
+        const tieneNum = (window.parseNumero(fila[1]) || window.parseNumero(fila[2]) || window.parseNumero(fila[3])) > 0;
+        if (tieneNum && (col0.includes('NORMAL') || col0.includes('GARANTIA') || col0.includes('GARANTÍA') || col0.includes('ASEGURADORA') || col0.includes('SEMINUEVO') || col0.includes('PREVIA'))) {
+            coincidenciasOrdenes++;
+        }
+    }
+    if (coincidenciasOrdenes >= 2) return 'ordenes';
+
+    // 3. Respaldo por nombre de archivo
+    const nom = String(nombreArchivo || '').toLowerCase();
+    if (nom.includes('venta') || nom.includes('rentab')) return 'ventas';
+    if (nom.includes('orden') || nom.includes('factur')) return 'ordenes';
+
+    return 'ignorar';
+}
+
+function leerExcelComoRows(file) {
+    return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: 0 });
+                resolve({ ok: true, rows });
+            } catch (err) {
+                resolve({ ok: false, rows: [] });
+            }
+        };
+        reader.onerror = () => resolve({ ok: false, rows: [] });
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+window.procesarCarpetaRentabilidad = async function (event) {
+    const files = Array.from(event.target.files || []).filter(f => {
+        const name = f.name || '';
+        if (name.startsWith('~$')) return false;
+        return /\.(xlsx|xls|csv)$/i.test(name);
+    });
+    event.target.value = '';
+
+    if (files.length === 0) {
+        window.mostrarToast("No se encontraron archivos Excel (.xls, .xlsx, .csv) en la carpeta.");
+        return;
+    }
+
+    window.mostrarToast(`Analizando ${files.length} archivo(s) de la carpeta...`);
+
+    const resultados = await Promise.all(files.map(async (file) => {
+        const parsed = await leerExcelComoRows(file);
+        const tipo = parsed.ok ? detectarTipoExcelRentabilidad(file.name, parsed.rows) : 'ignorar';
+        return {
+            nombre: file.name,
+            ruta: file.webkitRelativePath || file.name,
+            rows: parsed.rows,
+            ok: parsed.ok,
+            tipoDetectado: tipo,
+            tipoSeleccionado: tipo
+        };
+    }));
+
+    // Evitar duplicados auto-asignados: dejar solo el primero detectado por tipo
+    const usados = new Set();
+    resultados.forEach(item => {
+        if (item.tipoSeleccionado !== 'ignorar') {
+            if (usados.has(item.tipoSeleccionado)) item.tipoSeleccionado = 'ignorar';
+            else usados.add(item.tipoSeleccionado);
+        }
+    });
+
+    archivosCarpetaPendientes = resultados;
+    renderizarModalCarpeta();
+};
+
+function renderizarModalCarpeta() {
+    const cont = document.getElementById('carpeta-modal-lista');
+    const sub = document.getElementById('carpeta-modal-sub');
+    const modal = document.getElementById('carpeta-modal');
+    if (!cont || !modal) return;
+
+    const detectados = archivosCarpetaPendientes.filter(a => a.tipoSeleccionado !== 'ignorar').length;
+    if (sub) sub.innerText = `${archivosCarpetaPendientes.length} Excel encontrado(s) · ${detectados} detectado(s) automáticamente`;
+
+    cont.innerHTML = archivosCarpetaPendientes.map((item, idx) => {
+        const badgeAuto = item.tipoDetectado !== 'ignorar'
+            ? `<span class="badge-tipo badge-reagendado">Auto-detectado</span>`
+            : `<span class="badge-tipo badge-cita">Sin asignar</span>`;
+
+        return `<div class="carpeta-archivo-row">
+            <div class="carpeta-archivo-info">
+                <div class="carpeta-archivo-nombre" title="${window.escapeHTML(item.ruta)}">${window.escapeHTML(item.nombre)}</div>
+                <div class="carpeta-archivo-meta">${badgeAuto} ${item.ok ? `${item.rows.length} filas` : 'Error de lectura'}</div>
+            </div>
+            <select class="admin-select" data-carpeta-idx="${idx}" aria-label="Tipo de reporte">
+                <option value="ignorar" ${item.tipoSeleccionado === 'ignorar' ? 'selected' : ''}>Ignorar</option>
+                <option value="ventas" ${item.tipoSeleccionado === 'ventas' ? 'selected' : ''}>Reporte de Ventas</option>
+                <option value="ordenes" ${item.tipoSeleccionado === 'ordenes' ? 'selected' : ''}>Órdenes Facturadas</option>
+            </select>
+        </div>`;
+    }).join('');
+
+    cont.querySelectorAll('select[data-carpeta-idx]').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+            const i = parseInt(e.target.dataset.carpetaIdx, 10);
+            if (!isNaN(i) && archivosCarpetaPendientes[i]) {
+                archivosCarpetaPendientes[i].tipoSeleccionado = e.target.value;
+            }
+        });
+    });
+
+    modal.style.display = 'flex';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('btnConfirmarCargaCarpeta')?.addEventListener('click', () => {
+        const archivoVentas = archivosCarpetaPendientes.find(a => a.tipoSeleccionado === 'ventas' && a.ok);
+        const archivoOrdenes = archivosCarpetaPendientes.find(a => a.tipoSeleccionado === 'ordenes' && a.ok);
+
+        if (!archivoVentas && !archivoOrdenes) {
+            window.mostrarToast("Selecciona al menos un archivo como Reporte de Ventas u Órdenes Facturadas.");
+            return;
+        }
+
+        const cargados = [];
+        if (archivoVentas) {
+            window.extraerDatosDeResumen(archivoVentas.rows);
+            cargados.push('Reporte de Ventas');
+        }
+        if (archivoOrdenes) {
+            window.extraerOrdenesFacturadasDesdeRows(archivoOrdenes.rows, false);
+            cargados.push('Órdenes Facturadas');
+        }
+
+        const modal = document.getElementById('carpeta-modal');
+        if (modal) modal.style.display = 'none';
+        window.mostrarToast(`Cargado desde carpeta: ${cargados.join(' y ')}.`);
+    });
+});
+// #endregion
+
+// #region 3.4 REGISTRO DE CORTES DIARIOS REALES (LOCAL + MISMO SNAPSHOT FIRESTORE)
+window.registrarCorteDiarioRentabilidad = function (diaForzado = null) {
+    const mes = document.getElementById('select-mes')?.value || '01';
+    const anio = document.getElementById('select-anio')?.value || '2026';
+    const hoy = new Date();
+    const mesHoy = String(hoy.getMonth() + 1).padStart(2, '0');
+    const anioHoy = String(hoy.getFullYear());
+
+    if (!window.curvaDiariaRentabilidad || Object.keys(window.curvaDiariaRentabilidad).length === 0) {
+        window.curvaDiariaRentabilidad = window.safeJSONParse(localStorage.getItem(`curvaRent_${anio}_${mes}`), {});
+    }
+
+    let diaClave = diaForzado;
+    if (!diaClave) {
+        if (mes === mesHoy && anio === anioHoy) {
+            diaClave = String(hoy.getDate()).padStart(2, '0');
+        } else {
+            const ultimoDia = new Date(parseInt(anio, 10), parseInt(mes, 10), 0).getDate();
+            diaClave = String(ultimoDia).padStart(2, '0');
+        }
+    }
+
+    const divisiones = {};
+    let totalVenta = 0;
+    (window.datosRentabilidad?.items || []).forEach(item => {
+        const vSinIva = window.parseNumero(item.ventaBruta) / 1.16;
+        divisiones[item.nombre] = Math.round(vSinIva);
+        totalVenta += vSinIva;
+    });
+
+    if (totalVenta > 0 || Object.keys(divisiones).length > 0) {
+        window.curvaDiariaRentabilidad[diaClave] = {
+            totalVenta: Math.round(totalVenta),
+            divisiones
+        };
+        localStorage.setItem(`curvaRent_${anio}_${mes}`, JSON.stringify(window.curvaDiariaRentabilidad));
+    }
 };
 // #endregion
 
@@ -288,10 +493,14 @@ window.calcularRentabilidad = function () {
     if (Object.keys(window.objAnioPasado).length === 0) {
         window.objAnioPasado = window.safeJSONParse(localStorage.getItem(`anioPasado_${anio}_${mes}`), {});
     }
+    if (!window.curvaDiariaRentabilidad || Object.keys(window.curvaDiariaRentabilidad).length === 0) {
+        window.curvaDiariaRentabilidad = window.safeJSONParse(localStorage.getItem(`curvaRent_${anio}_${mes}`), {});
+    }
 
     let html = "";
     let sumVentasS_IVA = 0, sumCostos = 0, sumUtilidad = 0;
     let sumOrdTotal = 0, sumAnioPasTotal = 0, sumObjFilaTotal = 0;
+    const divisionesGrafica = [];
 
     if (window.datosRentabilidad && Array.isArray(window.datosRentabilidad.items) && window.datosRentabilidad.items.length > 0) {
         window.datosRentabilidad.items.forEach(item => {
@@ -303,6 +512,12 @@ window.calcularRentabilidad = function () {
 
             const objSeccion = window.parseNumero(window.objFilaMemoria[item.nombre]);
             sumObjFilaTotal += objSeccion;
+            divisionesGrafica.push({
+                nombre: item.nombre,
+                ventaSinIva,
+                objetivo: objSeccion,
+                utilidad
+            });
 
             const alcance = objSeccion > 0 ? (ventaSinIva / objSeccion) * 100 : 0;
             sumVentasS_IVA += ventaSinIva;
@@ -413,6 +628,14 @@ window.calcularRentabilidad = function () {
     if (document.getElementById('dash-utilidad-esp')) document.getElementById('dash-utilidad-esp').innerText = 'Esperado hoy: ' + window.mxnFormat.format(utilidadEsperada);
     if (document.getElementById('dash-ritmo')) document.getElementById('dash-ritmo').innerText = 'Ritmo actual: ' + window.mxnFormat.format(ritmoActual) + ' / día';
 
+    window.datosRentabilidadGrafica = {
+        divisiones: divisionesGrafica,
+        totalVenta: sumVentasS_IVA,
+        totalObjetivo: sumObjFilaTotal,
+        utilidadTotal: sumUtilidad
+    };
+
+    if (typeof window.dibujarGraficaRentabilidad === 'function') window.dibujarGraficaRentabilidad();
     if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
 };
 // #endregion

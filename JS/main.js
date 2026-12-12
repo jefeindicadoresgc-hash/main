@@ -139,6 +139,9 @@ window.cambiarVistaAdmin = function (vista) {
     if (vista === 'dashboard' && typeof window.actualizarGraficas === 'function') {
         setTimeout(() => window.actualizarGraficas(true), 60);
     }
+    if (vista === 'rentabilidad' && typeof window.dibujarGraficaRentabilidad === 'function') {
+        setTimeout(() => window.dibujarGraficaRentabilidad(), 60);
+    }
     if (vista === 'citas') {
         setTimeout(() => {
             if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
@@ -171,6 +174,12 @@ window.subirSnapshotMes = function () {
     const clave = `${anio}_${mes}`;
     const fechaGuardado = new Date().toLocaleString('es-MX');
 
+    if (typeof window.registrarCorteDiarioRentabilidad === 'function' &&
+        (!window.curvaDiariaRentabilidad || Object.keys(window.curvaDiariaRentabilidad).length === 0) &&
+        Array.isArray(window.datosRentabilidad?.items) && window.datosRentabilidad.items.length > 0) {
+        window.registrarCorteDiarioRentabilidad();
+    }
+
     const snapshotCompleto = {
         fecha_registro: fechaGuardado,
         mes,
@@ -182,6 +191,7 @@ window.subirSnapshotMes = function () {
         ordenesMemoria: window.objOrdenesFacturadas || {},
         anioPasadoMemoria: window.objAnioPasado || {},
         objetivosFilaMemoria: window.objFilaMemoria || {},
+        curvaDiariaRentabilidad: window.curvaDiariaRentabilidad || {},
         retencionConfig: {
             diasLV: document.getElementById('ret-dias-lv')?.value || 22,
             diasSab: document.getElementById('ret-dias-sab')?.value || 4,
@@ -218,6 +228,7 @@ window.cargarSnapshotMes = function (silent = false) {
     window.objOrdenesFacturadas = {};
     window.objAnioPasado = {};
     window.objFilaMemoria = {};
+    window.curvaDiariaRentabilidad = {};
     window.datosRentabilidad = { items: [], totalGlobal: 0 };
 
     if (!esMesEnCurso) {
@@ -254,6 +265,7 @@ window.cargarSnapshotMes = function (silent = false) {
                 if (data.ordenesMemoria) window.objOrdenesFacturadas = data.ordenesMemoria;
                 if (data.anioPasadoMemoria) window.objAnioPasado = data.anioPasadoMemoria;
                 if (data.objetivosFilaMemoria) window.objFilaMemoria = data.objetivosFilaMemoria;
+                if (data.curvaDiariaRentabilidad) window.curvaDiariaRentabilidad = data.curvaDiariaRentabilidad;
 
                 if (data.rentabilidad) window.datosRentabilidad = data.rentabilidad;
                 if (data.asesores && !esMesEnCurso) {
@@ -364,12 +376,326 @@ document.addEventListener("DOMContentLoaded", () => {
             window.subirSnapshotMes();
         } else if (e.key === 'Escape') {
             window.toggleDrawer(true);
-            const modal = document.getElementById('citas-modal');
-            if (modal) modal.style.display = 'none';
+            ['citas-modal', 'auditoria-modal', 'carpeta-modal'].forEach(id => {
+                const modal = document.getElementById(id);
+                if (modal) modal.style.display = 'none';
+            });
         }
     });
 
     iniciarBandejaFallas();
+    if (typeof window.inicializarCalendariosCustom === 'function') {
+        window.inicializarCalendariosCustom();
+    }
     setTimeout(() => window.cargarSnapshotMes(true), 450);
 });
+// #endregion
+
+// #region 6. CALENDARIO EDITORIAL PERSONALIZADO (GLOBAL PARA TODOS LOS INPUT DATE)
+(function () {
+    const MESES_LARGO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const DIAS_SEMANA = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá'];
+
+    let popoverEl = null;
+    let inputActivo = null;
+    let triggerActivo = null;
+    let vistaAnio = new Date().getFullYear();
+    let vistaMes = new Date().getMonth();
+
+    function formatearISO(anio, mesIdx, dia) {
+        return `${anio}-${String(mesIdx + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    }
+
+    function parsearISO(iso) {
+        const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return null;
+        return { anio: parseInt(m[1], 10), mes: parseInt(m[2], 10) - 1, dia: parseInt(m[3], 10) };
+    }
+
+    function formatearTextoBoton(iso) {
+        const p = parsearISO(iso);
+        if (!p) return 'Seleccionar fecha';
+        return `${String(p.dia).padStart(2, '0')} ${MESES_CORTO[p.mes]} ${p.anio}`;
+    }
+
+    function obtenerMapaActividadPrepiking(anio, mesIdx) {
+        const mapa = {};
+        if (!inputActivo || inputActivo.id !== 'prepiking-fecha' || !window.datosCitasRaw) return mapa;
+        const mesStr = String(mesIdx + 1).padStart(2, '0');
+        const anioStr = String(anio);
+
+        Object.values(window.datosCitasRaw).forEach(c => {
+            if (!c || !c.Fecha) return;
+            const p = String(c.Fecha).split('/');
+            if (p.length < 3) return;
+            const d = parseInt(p[0].trim(), 10);
+            const m = p[1].trim().padStart(2, '0');
+            const a = p[2].trim();
+            if (m === mesStr && a === anioStr && !isNaN(d)) {
+                if (!mapa[d]) mapa[d] = { citas: 0, noShow: 0 };
+                mapa[d].citas++;
+                const asist = String(c.asistio || '').toLowerCase().trim();
+                if (asist === 'no' || asist === 'no show') mapa[d].noShow++;
+            }
+        });
+        return mapa;
+    }
+
+    function asegurarPopover() {
+        if (popoverEl) return popoverEl;
+        popoverEl = document.createElement('div');
+        popoverEl.id = 'customCalendarPopover';
+        popoverEl.className = 'custom-calendar-popover';
+        popoverEl.setAttribute('role', 'dialog');
+        popoverEl.setAttribute('aria-label', 'Selector de fecha');
+        document.body.appendChild(popoverEl);
+
+        popoverEl.addEventListener('click', (e) => e.stopPropagation());
+
+        document.addEventListener('click', (e) => {
+            if (!popoverEl.classList.contains('abierto')) return;
+            if (popoverEl.contains(e.target)) return;
+            if (triggerActivo && triggerActivo.contains(e.target)) return;
+            cerrarCalendario();
+        });
+
+        window.addEventListener('resize', () => {
+            if (popoverEl.classList.contains('abierto')) posicionarPopover();
+        });
+
+        window.addEventListener('scroll', () => {
+            if (popoverEl.classList.contains('abierto')) posicionarPopover();
+        }, true);
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && popoverEl.classList.contains('abierto')) {
+                cerrarCalendario();
+            }
+        });
+
+        return popoverEl;
+    }
+
+    function cerrarCalendario() {
+        if (popoverEl) popoverEl.classList.remove('abierto');
+        if (triggerActivo) triggerActivo.classList.remove('abierto');
+        inputActivo = null;
+        triggerActivo = null;
+    }
+
+    function posicionarPopover() {
+        if (!popoverEl || !triggerActivo) return;
+        const rect = triggerActivo.getBoundingClientRect();
+        const popW = 292;
+        const popH = popoverEl.offsetHeight || 310;
+
+        let left = rect.left;
+        if (left + popW > window.innerWidth - 12) {
+            left = Math.max(12, window.innerWidth - popW - 12);
+        }
+
+        let top = rect.bottom + 8;
+        if (top + popH > window.innerHeight - 12 && rect.top - popH - 8 > 12) {
+            top = rect.top - popH - 8;
+        }
+
+        popoverEl.style.left = `${left}px`;
+        popoverEl.style.top = `${top}px`;
+    }
+
+    function seleccionarFecha(iso) {
+        if (!inputActivo) return;
+        const target = inputActivo;
+        target.value = iso;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+        cerrarCalendario();
+    }
+
+    function renderizarCalendario() {
+        const pop = asegurarPopover();
+        const hoy = new Date();
+        const hoyISO = formatearISO(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+        const selISO = inputActivo ? inputActivo.value : '';
+        const actividad = obtenerMapaActividadPrepiking(vistaAnio, vistaMes);
+
+        const primerDiaSem = new Date(vistaAnio, vistaMes, 1).getDay();
+        const diasEnMes = new Date(vistaAnio, vistaMes + 1, 0).getDate();
+        const diasMesAnt = new Date(vistaAnio, vistaMes, 0).getDate();
+
+        const anioMin = Math.min(2024, vistaAnio - 2);
+        const anioMax = Math.max(2028, vistaAnio + 2);
+        let opcionesAnio = '';
+        for (let a = anioMin; a <= anioMax; a++) {
+            opcionesAnio += `<option value="${a}" ${a === vistaAnio ? 'selected' : ''}>${a}</option>`;
+        }
+        const opcionesMes = MESES_LARGO.map((m, idx) =>
+            `<option value="${idx}" ${idx === vistaMes ? 'selected' : ''}>${m}</option>`
+        ).join('');
+
+        let diasHTML = '';
+        for (let i = primerDiaSem - 1; i >= 0; i--) {
+            const d = diasMesAnt - i;
+            const fAnt = new Date(vistaAnio, vistaMes - 1, d);
+            const iso = formatearISO(fAnt.getFullYear(), fAnt.getMonth(), fAnt.getDate());
+            diasHTML += `<button type="button" class="cal-day fuera-mes" data-iso="${iso}">${d}</button>`;
+        }
+
+        for (let d = 1; d <= diasEnMes; d++) {
+            const iso = formatearISO(vistaAnio, vistaMes, d);
+            const clases = ['cal-day'];
+            if (iso === hoyISO) clases.push('es-hoy');
+            if (iso === selISO) clases.push('seleccionado');
+
+            const act = actividad[d];
+            let dots = '';
+            if (act) {
+                dots = `<span class="cal-day-dots">
+                    ${act.citas > act.noShow ? '<span class="cal-dot"></span>' : ''}
+                    ${act.noShow > 0 ? '<span class="cal-dot noshow"></span>' : ''}
+                </span>`;
+            }
+
+            diasHTML += `<button type="button" class="${clases.join(' ')}" data-iso="${iso}">
+                <span>${d}</span>
+                ${dots}
+            </button>`;
+        }
+
+        const totalCeldas = primerDiaSem + diasEnMes;
+        const restantes = (7 - (totalCeldas % 7)) % 7;
+        for (let d = 1; d <= restantes; d++) {
+            const fSig = new Date(vistaAnio, vistaMes + 1, d);
+            const iso = formatearISO(fSig.getFullYear(), fSig.getMonth(), fSig.getDate());
+            diasHTML += `<button type="button" class="cal-day fuera-mes" data-iso="${iso}">${d}</button>`;
+        }
+
+        pop.innerHTML = `
+            <div class="cal-head">
+                <div class="cal-title-group">
+                    <select class="cal-select" id="calSelMes" aria-label="Mes">${opcionesMes}</select>
+                    <select class="cal-select" id="calSelAnio" aria-label="Año">${opcionesAnio}</select>
+                </div>
+                <div class="cal-nav-group">
+                    <button type="button" class="cal-nav-btn" id="calPrevMes" title="Mes anterior" aria-label="Mes anterior">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <button type="button" class="cal-nav-btn" id="calNextMes" title="Mes siguiente" aria-label="Mes siguiente">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="cal-weekdays">${DIAS_SEMANA.map(d => `<span>${d}</span>`).join('')}</div>
+            <div class="cal-days">${diasHTML}</div>
+            <div class="cal-footer">
+                <button type="button" class="cal-foot-btn" id="calBtnCerrar">Cerrar</button>
+                <button type="button" class="cal-foot-btn primario" id="calBtnHoy">Ir a Hoy</button>
+            </div>
+        `;
+
+        pop.querySelector('#calSelMes')?.addEventListener('change', (e) => {
+            vistaMes = parseInt(e.target.value, 10);
+            renderizarCalendario();
+        });
+        pop.querySelector('#calSelAnio')?.addEventListener('change', (e) => {
+            vistaAnio = parseInt(e.target.value, 10);
+            renderizarCalendario();
+        });
+        pop.querySelector('#calPrevMes')?.addEventListener('click', () => {
+            vistaMes--;
+            if (vistaMes < 0) { vistaMes = 11; vistaAnio--; }
+            renderizarCalendario();
+        });
+        pop.querySelector('#calNextMes')?.addEventListener('click', () => {
+            vistaMes++;
+            if (vistaMes > 11) { vistaMes = 0; vistaAnio++; }
+            renderizarCalendario();
+        });
+        pop.querySelector('#calBtnCerrar')?.addEventListener('click', cerrarCalendario);
+        pop.querySelector('#calBtnHoy')?.addEventListener('click', () => seleccionarFecha(hoyISO));
+
+        pop.querySelectorAll('.cal-day[data-iso]').forEach(btn => {
+            btn.addEventListener('click', () => seleccionarFecha(btn.dataset.iso));
+        });
+    }
+
+    function abrirCalendario(input, trigger) {
+        const pop = asegurarPopover();
+        if (inputActivo === input && pop.classList.contains('abierto')) {
+            cerrarCalendario();
+            return;
+        }
+        if (triggerActivo) triggerActivo.classList.remove('abierto');
+
+        inputActivo = input;
+        triggerActivo = trigger;
+        triggerActivo.classList.add('abierto');
+
+        const parsed = parsearISO(input.value);
+        const ref = parsed || { anio: new Date().getFullYear(), mes: new Date().getMonth() };
+        vistaAnio = ref.anio;
+        vistaMes = ref.mes;
+
+        renderizarCalendario();
+        pop.classList.add('abierto');
+        posicionarPopover();
+    }
+
+    window.inicializarCalendariosCustom = function () {
+        const inputs = document.querySelectorAll('input[type="date"].admin-input');
+        const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+
+        inputs.forEach(input => {
+            if (input.dataset.customDateReady === '1') return;
+            input.dataset.customDateReady = '1';
+
+            const wrap = document.createElement('span');
+            wrap.className = 'custom-date-wrap';
+            input.parentNode.insertBefore(wrap, input);
+            wrap.appendChild(input);
+            input.classList.add('custom-date-input-nativo');
+            input.setAttribute('tabindex', '-1');
+
+            const trigger = document.createElement('button');
+            trigger.type = 'button';
+            trigger.className = 'custom-date-trigger';
+            trigger.innerHTML = `<span class="custom-date-label">${formatearTextoBoton(input.value)}</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+            wrap.appendChild(trigger);
+
+            const labelEl = trigger.querySelector('.custom-date-label');
+            const actualizarLabel = () => {
+                if (labelEl) labelEl.textContent = formatearTextoBoton(input.value);
+            };
+
+            if (desc && desc.get && desc.set) {
+                Object.defineProperty(input, 'value', {
+                    configurable: true,
+                    get() { return desc.get.call(this); },
+                    set(val) {
+                        desc.set.call(this, val);
+                        actualizarLabel();
+                    }
+                });
+            }
+
+            input.addEventListener('change', actualizarLabel);
+            trigger.addEventListener('click', (e) => {
+                e.stopPropagation();
+                abrirCalendario(input, trigger);
+            });
+
+            // Si un <label for="..."> apunta al input, abrir el calendario al darle clic
+            if (input.id) {
+                const lbl = document.querySelector(`label[for="${input.id}"]`);
+                if (lbl) {
+                    lbl.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        abrirCalendario(input, trigger);
+                    });
+                }
+            }
+        });
+    };
+})();
 // #endregion
