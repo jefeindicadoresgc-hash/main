@@ -463,6 +463,7 @@ document.addEventListener("DOMContentLoaded", () => {
         window.appPython.database().ref('citas_diarias').on('value', snap => {
             window.datosCitasRaw = snap.val() || {};
             window.procesarDatosCitas();
+            if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
         }, (err) => console.error("Error leyendo citas_diarias:", err));
     }
 

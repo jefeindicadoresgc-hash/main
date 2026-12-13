@@ -1191,3 +1191,115 @@ td input {
         grid-template-columns: 1fr;
     }
 }
+
+/* #region 7. KPI VENTAS PERDIDAS (BADGES Y MODAL BITÁCORA) */
+.vp-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.vp-badge-ok {
+    background: #e4f2e8;
+    color: var(--color-ok);
+}
+
+.vp-badge-err {
+    background: #fbeae8;
+    color: var(--color-error);
+}
+
+.vp-badge-warn {
+    background: #fff4d6;
+    color: #9a5b00;
+}
+
+.vp-badge-info {
+    background: #e8eefc;
+    color: #1d4ed8;
+}
+
+.vp-badge-neu {
+    background: var(--fondo-suave);
+    color: var(--texto-secundario);
+}
+
+.vp-modal-log-item {
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 0.78rem;
+}
+
+.vp-modelos-chips-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--borde-suave);
+}
+
+.vp-modelos-chips-bar:empty {
+    display: none;
+}
+
+.vp-chips-lbl {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--texto-secundario);
+    margin-right: 4px;
+}
+
+.vp-modelo-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--borde-suave);
+    background: var(--fondo-pagina);
+    color: var(--texto-principal);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.vp-modelo-chip span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--fondo-suave);
+    color: var(--texto-secundario);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.vp-modelo-chip:hover {
+    border-color: var(--texto-principal);
+}
+
+.vp-modelo-chip.activo {
+    background: var(--texto-principal);
+    border-color: var(--texto-principal);
+    color: #ffffff;
+}
+
+.vp-modelo-chip.activo span {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+/* #endregion */

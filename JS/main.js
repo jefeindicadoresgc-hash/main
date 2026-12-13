@@ -91,6 +91,7 @@ const titulosAdmin = {
     rentabilidad: "Rentabilidad · Hyundai Coatzacoalcos",
     refacciones: "Refacciones · Hyundai Coatzacoalcos",
     asesores: "Asesores y Comisiones · Hyundai Coatzacoalcos",
+    "ventas-perdidas": "KPI Ventas Perdidas · Hyundai Coatzacoalcos",
     citas: "Citas y Retención · Hyundai Coatzacoalcos",
     prepiking: "Prepiking · Hyundai Coatzacoalcos",
     taller: "Taller · Hyundai Coatzacoalcos",
@@ -151,6 +152,9 @@ window.cambiarVistaAdmin = function (vista) {
     }
     if (vista === 'prepiking' && typeof window.renderizarPrepiking === 'function') {
         window.renderizarPrepiking();
+    }
+    if (vista === 'ventas-perdidas' && typeof window.renderizarVentasPerdidasAdmin === 'function') {
+        setTimeout(() => window.renderizarVentasPerdidasAdmin(true), 50);
     }
     if (vista === 'auditoria' && typeof window.cargarAuditoriaCitas === 'function') {
         window.cargarAuditoriaCitas();
@@ -360,8 +364,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    if (elMes) elMes.addEventListener('change', () => window.cargarSnapshotMes(true));
-    if (elAnio) elAnio.addEventListener('change', () => window.cargarSnapshotMes(true));
+    if (elMes) elMes.addEventListener('change', () => {
+        window.cargarSnapshotMes(true);
+        if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
+    });
+    if (elAnio) elAnio.addEventListener('change', () => {
+        window.cargarSnapshotMes(true);
+        if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
+    });
 
     const dockMenu = document.getElementById('dockMenu');
     const areaTrabajo = document.getElementById('areaTrabajo');
@@ -376,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
             window.subirSnapshotMes();
         } else if (e.key === 'Escape') {
             window.toggleDrawer(true);
-            ['citas-modal', 'auditoria-modal', 'carpeta-modal'].forEach(id => {
+            ['citas-modal', 'auditoria-modal', 'carpeta-modal', 'vp-bitacora-modal'].forEach(id => {
                 const modal = document.getElementById(id);
                 if (modal) modal.style.display = 'none';
             });
