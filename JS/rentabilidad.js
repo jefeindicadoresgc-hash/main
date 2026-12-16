@@ -210,7 +210,109 @@ window.extraerDatosDeResumen = function (rows) {
 };
 // #endregion
 
-// #region 3.2 ÓRDENES FACTURADAS
+// #region 3.2 ÓRDENES FACTURADAS (RESUMEN + DETALLE EN FIREBASE PARA PSFU)
+function normalizarFechaOrdenExcel(val) {
+    if (val === null || val === undefined || val === '') return '';
+    if (typeof val === 'number') {
+        const utc = new Date(Math.round((val - 25569) * 86400 * 1000));
+        if (!isNaN(utc.getTime())) {
+            const dd = String(utc.getUTCDate()).padStart(2, '0');
+            const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+            const yy = utc.getUTCFullYear();
+            return `${dd}/${mm}/${yy}`;
+        }
+    }
+    const str = String(val).trim();
+    const m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (m) {
+        const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+        return `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}/${y}`;
+    }
+    return str;
+}
+
+window.guardarDetalleOrdenesFacturadasFirebase = function (jsonRows) {
+    if (!window.appPython || !Array.isArray(jsonRows) || jsonRows.length < 2) return 0;
+
+    // Detectar índices de columnas de ordenes.xls (NO. ORDEN, Factura, CLIENTE, ASESOR, Dias, STATUS, AUTO, MODELO, PLACAS, No. SERIE, CONO, FECHA, Hora, Importe)
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(10, jsonRows.length); i++) {
+        const rowTxt = (jsonRows[i] || []).map(c => String(c || '').toUpperCase().trim());
+        if (rowTxt.some(c => c.includes('ORDEN')) && rowTxt.some(c => c.includes('FACTURA'))) {
+            headerIdx = i;
+            break;
+        }
+    }
+    if (headerIdx === -1) return 0;
+
+    const ordenesPorMes = {};
+    let totalGuardadas = 0;
+
+    for (let i = headerIdx + 1; i < jsonRows.length; i++) {
+        const fila = jsonRows[i] || [];
+        const ordenRaw = String(fila[0] || '').trim().toUpperCase();
+        if (!ordenRaw || ordenRaw.length < 4) continue;
+        if (!/^[NGAVSI]\d+/.test(ordenRaw)) continue;
+
+        const facturaRaw = String(fila[1] || '').trim().toUpperCase();
+        const cliente = String(fila[2] || '').trim();
+        const asesor = String(fila[3] || '').trim();
+        const dias = window.parseNumero(fila[4]);
+        const status = String(fila[5] || '').trim().toUpperCase();
+        const auto = String(fila[6] || '').trim();
+        const modelo = String(fila[7] || '').trim();
+        const placas = String(fila[8] || '').trim().toUpperCase();
+        const vin = String(fila[9] || '').trim().toUpperCase();
+        const fecha = normalizarFechaOrdenExcel(fila[11]);
+        const hora = String(fila[12] || '').trim();
+        const importe = window.parseNumero(fila[13]);
+
+        // Determinar clave YYYY_MM desde la fecha de facturación (o selector activo de main)
+        let claveMes = `${document.getElementById('select-anio')?.value || new Date().getFullYear()}_${document.getElementById('select-mes')?.value || String(new Date().getMonth() + 1).padStart(2, '0')}`;
+        const pFecha = fecha.split('/');
+        if (pFecha.length === 3 && pFecha[2].length === 4) {
+            claveMes = `${pFecha[2]}_${pFecha[1].padStart(2, '0')}`;
+        }
+
+        if (!ordenesPorMes[claveMes]) ordenesPorMes[claveMes] = {};
+        const keyFirebase = ordenRaw.replace(/[.#$\[\]\/]/g, '_');
+
+        ordenesPorMes[claveMes][keyFirebase] = {
+            orden: ordenRaw,
+            tipo: ordenRaw.charAt(0),
+            factura: facturaRaw,
+            cliente,
+            asesor,
+            dias,
+            status,
+            vehiculo: auto,
+            anio: modelo,
+            placas,
+            vin,
+            fecha,
+            hora,
+            importe
+        };
+        totalGuardadas++;
+    }
+
+    const ahoraStr = new Date().toLocaleString('es-MX');
+    Object.entries(ordenesPorMes).forEach(([claveMes, mapaOrdenes]) => {
+        const lista = Object.values(mapaOrdenes);
+        const totalNormales = lista.filter(o => o.tipo === 'N').length;
+        window.appPython.database().ref(`ordenes_facturadas_detalle/${claveMes}`).set({
+            claveMes,
+            ultima_act: ahoraStr,
+            ts: Date.now(),
+            total_ordenes: lista.length,
+            total_normales: totalNormales,
+            ordenes: mapaOrdenes
+        }).catch(err => console.error('Error publicando ordenes_facturadas_detalle:', err));
+    });
+
+    return totalGuardadas;
+};
+
 window.extraerOrdenesFacturadasDesdeRows = function (jsonRows, mostrarAviso = true) {
     const conteo = { 'Aseguradoras': 0, 'Garantías': 0, 'Normal': 0, 'Previas': 0, 'Seminuevos': 0, 'Internas': 0 };
     for (let i = jsonRows.length - 1; i >= 0; i--) {
@@ -225,10 +327,15 @@ window.extraerOrdenesFacturadasDesdeRows = function (jsonRows, mostrarAviso = tr
         else if (col0.includes("INTERNA")) conteo['Internas'] = val;
     }
     window.objOrdenesFacturadas = conteo;
+    const totalDetalle = window.guardarDetalleOrdenesFacturadasFirebase(jsonRows);
     window.calcularRentabilidad();
 
     if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
-    if (mostrarAviso) window.mostrarToast("Órdenes facturadas cargadas.");
+    if (mostrarAviso) {
+        window.mostrarToast(totalDetalle > 0
+            ? `Órdenes facturadas cargadas (${totalDetalle} sincronizadas con PSFU).`
+            : "Órdenes facturadas cargadas.");
+    }
 };
 
 window.procesarExcelOrdenesFacturadas = function (event) {

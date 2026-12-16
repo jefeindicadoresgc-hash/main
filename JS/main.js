@@ -96,6 +96,7 @@ const titulosAdmin = {
     prepiking: "Prepiking · Hyundai Coatzacoalcos",
     taller: "Taller · Hyundai Coatzacoalcos",
     auditoria: "Auditoría Citas · Hyundai Coatzacoalcos",
+    psfu: "PSFU · Hyundai Coatzacoalcos",
     fallas: "Reportes de Fallas · Hyundai Coatzacoalcos"
 };
 
@@ -158,6 +159,9 @@ window.cambiarVistaAdmin = function (vista) {
     }
     if (vista === 'auditoria' && typeof window.cargarAuditoriaCitas === 'function') {
         window.cargarAuditoriaCitas();
+    }
+    if (vista === 'psfu' && typeof window.renderizarPsfuAdmin === 'function') {
+        window.renderizarPsfuAdmin();
     }
 };
 
@@ -367,10 +371,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (elMes) elMes.addEventListener('change', () => {
         window.cargarSnapshotMes(true);
         if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
+        if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
     });
     if (elAnio) elAnio.addEventListener('change', () => {
         window.cargarSnapshotMes(true);
         if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
+        if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
     });
 
     const dockMenu = document.getElementById('dockMenu');
