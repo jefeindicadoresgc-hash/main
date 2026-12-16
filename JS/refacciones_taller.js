@@ -182,29 +182,37 @@ window.cargarAccesoriosEnVivo = function () {
             const registros = Array.isArray(data) ? data : Object.values(data);
             registros.forEach(tx => {
                 if (!tx) return;
-                const vendedor = String(tx.ASESOR || tx.asesor || tx.VENDEDOR || tx.vendedor || tx.Nombre || "SIN ASIGNAR").trim();
-                const costoRaw = tx['COSTO ACUM.'] ?? tx.costo_acum ?? tx.costo ?? tx.COSTO ?? tx.Costo ?? 0;
-                const costo = window.parseNumero(costoRaw);
-                agregados[vendedor] = (agregados[vendedor] || 0) + costo;
+                const vendedor = String(tx.nombreAsesor || tx.ASESOR || tx.asesor || tx.VENDEDOR || tx.vendedor || tx.Nombre || "SIN ASIGNAR").trim();
+                const costoRaw = tx.costo_M ?? tx['COSTO ACUM.'] ?? tx.costo_acum ?? tx.costo ?? tx.COSTO ?? tx.Costo ?? 0;
+                const ventaRaw = tx.venta_J ?? tx.venta ?? 0;
+                const utilRaw = tx.utilidad_N ?? tx.utilidad ?? 0;
+                if (!agregados[vendedor]) agregados[vendedor] = { costo: 0, venta: 0, utilidad: 0, facturas: 0 };
+                agregados[vendedor].costo += window.parseNumero(costoRaw);
+                agregados[vendedor].venta += window.parseNumero(ventaRaw);
+                agregados[vendedor].utilidad += window.parseNumero(utilRaw);
+                agregados[vendedor].facturas += 1;
             });
         }
 
-        let html = `<table><thead><tr><th style="text-align:left;">Vendedor</th><th>Costo Acumulado</th></tr></thead><tbody>`;
-        let totCosto = 0;
+        let html = `<table><thead><tr><th style="text-align:left;">Asesor</th><th>Facturas</th><th>Costo Acum.</th><th>Venta Neta</th><th>Utilidad</th></tr></thead><tbody>`;
+        let totCosto = 0, totVenta = 0, totUtil = 0, totFac = 0;
 
         Object.entries(agregados)
-            .sort((a, b) => b[1] - a[1])
-            .forEach(([vendedor, costo]) => {
-                if (costo > 0) {
-                    totCosto += costo;
-                    html += `<tr><td style="text-align:left; font-weight:700;">${window.escapeHTML(vendedor)}</td><td style="font-weight:700;">${window.mxnFormat.format(costo)}</td></tr>`;
+            .sort((a, b) => (b[1].utilidad - a[1].utilidad) || (b[1].costo - a[1].costo))
+            .forEach(([vendedor, vals]) => {
+                if (vals.costo > 0 || vals.venta > 0) {
+                    totCosto += vals.costo;
+                    totVenta += vals.venta;
+                    totUtil += vals.utilidad;
+                    totFac += vals.facturas;
+                    html += `<tr><td style="text-align:left; font-weight:700;">${window.escapeHTML(vendedor)}</td><td>${vals.facturas}</td><td>${window.mxnFormat.format(vals.costo)}</td><td>${window.mxnFormat.format(vals.venta)}</td><td style="font-weight:700; color:var(--color-ok);">${window.mxnFormat.format(vals.utilidad)}</td></tr>`;
                 }
             });
 
-        if (totCosto === 0) {
-            html += `<tr><td colspan="2" style="padding:16px; color:var(--texto-secundario);">No hay datos en la nube para ${mesNombre} ${anio}.</td></tr>`;
+        if (totCosto === 0 && totVenta === 0) {
+            html += `<tr><td colspan="5" style="padding:16px; color:var(--texto-secundario);">No hay datos en la nube para ${mesNombre} ${anio}.</td></tr>`;
         } else {
-            html += `<tr class="row-total"><td style="text-align:left;">TOTAL ACUMULADO</td><td>${window.mxnFormat.format(totCosto)}</td></tr>`;
+            html += `<tr class="row-total"><td style="text-align:left;">TOTAL ACUMULADO</td><td>${totFac}</td><td>${window.mxnFormat.format(totCosto)}</td><td>${window.mxnFormat.format(totVenta)}</td><td>${window.mxnFormat.format(totUtil)}</td></tr>`;
         }
         html += `</tbody></table>`;
 

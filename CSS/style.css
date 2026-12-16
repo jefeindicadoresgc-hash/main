@@ -1302,4 +1302,37 @@ td input {
     background: rgba(255, 255, 255, 0.22);
     color: #ffffff;
 }
+
+/* #region 8. KPI ALMACÉN INTEGRADO EN REFACCIONES */
+.ref-kpi-progress-track {
+    width: 100%;
+    height: 10px;
+    background: var(--fondo-suave);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid var(--borde-suave);
+}
+.ref-kpi-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+.ref-kpi-insights {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.ref-kpi-insight {
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 0.77rem;
+    font-weight: 600;
+    border: 1px solid var(--borde-suave);
+}
+.ref-ins-err { background: #fbeae8; border-color: #f3c4be; color: var(--color-error); }
+.ref-ins-warn { background: #fff4d6; border-color: #eed492; color: #92400e; }
+.ref-ins-ok { background: #e4f2e8; border-color: #b7dfc4; color: var(--color-ok); }
+.ref-ins-info { background: #e8eefc; border-color: #c2d4fa; color: var(--color-info); }
 /* #endregion */

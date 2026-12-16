@@ -329,6 +329,183 @@
                 <h3 class="panel-subtitulo">Venta de Accesorios</h3>
                 <div id="tabla-accesorios-container" class="tabla-scroll">Sincronizando...</div>
             </div>
+
+            <!-- KPI INTEGRADO DE ALMACÉN, UBICACIONES Y COTIZACIONES (POR SEMANAS) -->
+            <div class="tarjeta-panel" style="margin-top:18px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                    <div>
+                        <h3 class="panel-subtitulo" style="margin:0;">KPI de Almacén, Ubicaciones y Cotizaciones (Medición Semanal)</h3>
+                        <span id="ref-kpi-sync-pill" class="status-pill" style="margin-top:6px;">● Listo para sincronizar</span>
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <select id="ref-kpi-periodo" class="admin-select" aria-label="Periodo KPI Refacciones">
+                            <option value="4SEM">Últimas 4 semanas</option>
+                            <option value="SEMANA_ACTUAL">Esta semana (Lun-Dom)</option>
+                            <option value="SEMANA_PASADA">Semana pasada</option>
+                            <option value="8SEM">Últimas 8 semanas</option>
+                            <option value="MES_SEL">Mes seleccionado arriba</option>
+                            <option value="30D">Últimos 30 días</option>
+                            <option value="HOY">Solo hoy</option>
+                            <option value="TODO">Todo el historial</option>
+                        </select>
+                        <select id="ref-kpi-semana" class="admin-select" aria-label="Semana específica">
+                            <option value="ALL">Todas las semanas</option>
+                        </select>
+                        <button type="button" id="btn-ref-kpi-refresh" class="btn-oscuro">↻ Actualizar Almacén</button>
+                    </div>
+                </div>
+
+                <div id="ref-kpi-insights" class="ref-kpi-insights"></div>
+
+                <!-- Control de Ubicaciones -->
+                <div class="admin-grid-4">
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Con Ubicación</div>
+                        <div class="admin-kpi-val" id="ref-kpi-ubi-con" style="color:var(--color-ok);">0</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-ubi-con-sub">0% del catálogo</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Sin Ubicación</div>
+                        <div class="admin-kpi-val" id="ref-kpi-ubi-sin" style="color:var(--color-error);">0</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-ubi-sin-sub">0% del catálogo</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Sin Ubicación CON Stock</div>
+                        <div class="admin-kpi-val" id="ref-kpi-ubi-sinstock" style="color:var(--color-alerta);">0</div>
+                        <div class="admin-kpi-sub">Prioridad de piso</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Coordenadas Activas</div>
+                        <div class="admin-kpi-val" id="ref-kpi-ubi-mapa">0</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-ubi-huerfanas">0 fuera de inventario</div>
+                    </div>
+                </div>
+
+                <div style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700; margin-bottom:5px;">
+                        <span>Cobertura de Mapeo (SKUs con Stock &gt; 0)</span>
+                        <span id="ref-kpi-cob-pct" style="color:var(--color-ok);">0%</span>
+                    </div>
+                    <div class="ref-kpi-progress-track"><div id="ref-kpi-cob-bar" class="ref-kpi-progress-fill"></div></div>
+                </div>
+
+                <!-- Salud Inventario y Cotizaciones -->
+                <div class="admin-grid-4">
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Valor Inv. (Costo)</div>
+                        <div class="admin-kpi-val" id="ref-kpi-val-costo" style="font-size:1.25rem;">$0.00</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-val-lista">Lista: $0.00</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Catálogo / ABC</div>
+                        <div class="admin-kpi-val" id="ref-kpi-skus-disp" style="font-size:1.25rem;">0 SKUs</div>
+                        <div class="admin-kpi-sub"><span id="ref-kpi-skus-sub">0 c/stock</span> · <strong id="ref-kpi-abc">A:0 · B:0 · C:0</strong></div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Sobrantes / Obsoletos</div>
+                        <div class="admin-kpi-val" id="ref-kpi-sob-obs" style="font-size:1.25rem;">0 / 0</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-cap-obs">Capital G3/G4: $0.00</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Fill Rate · Top Pieza</div>
+                        <div class="admin-kpi-val" id="ref-kpi-fillrate" style="font-size:1.25rem; color:var(--color-ok);">0%</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-fillrate-sub">0 stock vs 0 BO/PDC</div>
+                    </div>
+                </div>
+
+                <div class="admin-grid-4">
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Cotizaciones Hoy</div>
+                        <div class="admin-kpi-val" id="ref-kpi-cot-hoy">0</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-cot-per">Periodo: 0</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;">
+                        <div class="admin-kpi-lbl">Monto Cotizado</div>
+                        <div class="admin-kpi-val" id="ref-kpi-monto" style="font-size:1.25rem;">$0.00</div>
+                        <div class="admin-kpi-sub" id="ref-kpi-ticket">Ticket prom: $0.00</div>
+                    </div>
+                    <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none; grid-column: span 2;">
+                        <div class="admin-kpi-lbl">Refacción Más Cotizada en Periodo</div>
+                        <div class="admin-kpi-val" id="ref-kpi-top" style="font-size:1.15rem;">Sin datos</div>
+                        <div class="admin-kpi-sub">Basado en cotizaciones registradas en Firestore</div>
+                    </div>
+                </div>
+
+                <!-- Gráficas Semanales y Donuts -->
+                <div class="admin-grid-2" style="margin-top:8px;">
+                    <div class="admin-chart-card" style="box-shadow:none;">
+                        <div class="admin-chart-head" style="flex-wrap:wrap; gap:8px;">
+                            <h3 id="ref-kpi-chart-titulo">Tendencia Semanal · Cotizaciones y Monto ($)</h3>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button" class="btn-pildora pildora-activa" data-ref-modo="semanal">Por Semana</button>
+                                <button type="button" class="btn-pildora" data-ref-modo="diario">Por Día</button>
+                            </div>
+                        </div>
+                        <div class="admin-chart-canvas-wrap" style="height:255px;"><canvas id="chartRefKpiTendencia"></canvas></div>
+                    </div>
+                    <div class="admin-chart-card" style="box-shadow:none;">
+                        <div class="admin-chart-head"><h3>Ubicaciones y Tipo de Cotización</h3></div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; height:255px;">
+                            <div style="position:relative;"><canvas id="chartRefKpiUbi"></canvas></div>
+                            <div style="position:relative;"><canvas id="chartRefKpiTipos"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabla Comparativa Semanal -->
+                <div style="margin-top:16px;">
+                    <h4 class="panel-subtitulo">📅 Comparativa Semanal (Lun – Dom)</h4>
+                    <div class="tabla-scroll" style="max-height:240px;">
+                        <table>
+                            <thead><tr><th style="text-align:left;">Semana</th><th>Cotizaciones</th><th>Monto Cotizado</th><th>Ticket Prom.</th><th>Fill Rate</th><th>Var. Sem. Ant.</th></tr></thead>
+                            <tbody id="tbody-ref-kpi-semanal"><tr><td colspan="6" style="padding:16px; color:var(--texto-secundario);">Cargando datos semanales...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Auditoría de Ubicaciones (Cuáles SÍ y Cuáles NO) -->
+                <div style="margin-top:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="btn-pildora pildora-activa" data-ref-ubi-tab="sin-stock">🚨 Sin Ubicación con Stock</button>
+                            <button type="button" class="btn-pildora" data-ref-ubi-tab="sin-todas">❌ Todas Sin Ubicación</button>
+                            <button type="button" class="btn-pildora" data-ref-ubi-tab="con-todas">✅ Con Ubicación</button>
+                        </div>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <input type="text" id="ref-kpi-ubi-buscar" class="admin-input" placeholder="Buscar No. Parte o desc..." style="width:210px;">
+                            <button type="button" id="btn-ref-kpi-export-ubi" class="btn-pildora">⬇ Exportar Lista</button>
+                        </div>
+                    </div>
+                    <div class="tabla-scroll" style="max-height:260px;">
+                        <table>
+                            <thead><tr><th style="text-align:left;">No. Parte</th><th style="text-align:left;">Descripción</th><th>Stock</th><th>Valor</th><th>Ubicación</th></tr></thead>
+                            <tbody id="tbody-ref-kpi-ubi"><tr><td colspan="5" style="padding:16px; color:var(--texto-secundario);">Sincronizando ubicaciones...</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Top Refacciones y Demanda Insatisfecha -->
+                <div class="admin-grid-2" style="margin-top:16px;">
+                    <div class="tarjeta-panel" style="box-shadow:none; background:var(--fondo-pagina);">
+                        <h4 class="panel-subtitulo">🏆 Top 8 Refacciones Más Cotizadas</h4>
+                        <div class="tabla-scroll" style="max-height:230px;">
+                            <table>
+                                <thead><tr><th style="text-align:left;">No. Parte</th><th style="text-align:left;">Descripción</th><th>Pz</th><th>Stock</th><th>Ubicación</th></tr></thead>
+                                <tbody id="tbody-ref-kpi-top"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tarjeta-panel" style="box-shadow:none; background:var(--fondo-pagina);">
+                        <h4 class="panel-subtitulo" style="color:var(--color-error);">🚨 Demanda Insatisfecha (Sin Stock / BO / PDC)</h4>
+                        <div class="tabla-scroll" style="max-height:230px;">
+                            <table>
+                                <thead><tr><th style="text-align:left;">No. Parte</th><th style="text-align:left;">Descripción</th><th>Solicitudes</th><th>Monto Pot.</th></tr></thead>
+                                <tbody id="tbody-ref-kpi-lost"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </section>
         <!-- #endregion -->
 
@@ -1141,6 +1318,7 @@
     <script src="JS/graficas.js"></script>
     <script src="JS/rentabilidad.js"></script>
     <script src="JS/refacciones_taller.js"></script>
+    <script src="JS/refacciones_kpi.js"></script>
     <script src="JS/asesores_citas.js"></script>
     <script src="JS/ventas_perdidas.js"></script>
     <script src="JS/auditoria_citas.js"></script>

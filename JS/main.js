@@ -160,6 +160,9 @@ window.cambiarVistaAdmin = function (vista) {
     if (vista === 'auditoria' && typeof window.cargarAuditoriaCitas === 'function') {
         window.cargarAuditoriaCitas();
     }
+    if (vista === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') {
+        setTimeout(() => window.cargarKpiAlmacenRefacciones(), 60);
+    }
     if (vista === 'psfu' && typeof window.renderizarPsfuAdmin === 'function') {
         window.renderizarPsfuAdmin();
     }
@@ -372,11 +375,13 @@ document.addEventListener("DOMContentLoaded", () => {
         window.cargarSnapshotMes(true);
         if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
         if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
+        if (window.vistaAdminActual === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') window.cargarKpiAlmacenRefacciones();
     });
     if (elAnio) elAnio.addEventListener('change', () => {
         window.cargarSnapshotMes(true);
         if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
         if (typeof window.renderizarPsfuAdmin === 'function') window.renderizarPsfuAdmin();
+        if (window.vistaAdminActual === 'refacciones' && typeof window.cargarKpiAlmacenRefacciones === 'function') window.cargarKpiAlmacenRefacciones();
     });
 
     const dockMenu = document.getElementById('dockMenu');
