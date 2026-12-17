@@ -36,6 +36,8 @@
 
     // Caché de datos descargados de Firestore para filtrar instantáneamente sin re-descargar
     let cacheDatosFirestore = null;
+    let cacheCotizacionesSolo = null;
+    let promesaCotizacionesSolo = null;
     let ultimaSyncHora = "";
 
     let cacheRefConUbi = [];
@@ -202,9 +204,40 @@
         });
 
         ultimaSyncHora = new Date().toLocaleTimeString("es-MX");
+        cacheCotizacionesSolo = docsAll;
         cacheDatosFirestore = { ubicaciones, piezasInventario, sobrantes, obsoletos, obsVencido, docsAll, semanasDisp };
         return cacheDatosFirestore;
     }
+
+    // Caché ligera compartida para otros módulos (ej. KPI Ventas Perdidas -> Números de Parte por carro)
+    window.obtenerCotizacionesRefaccionesCache = async function (forzar = false) {
+        if (!forzar && Array.isArray(cacheDatosFirestore?.docsAll)) {
+            return cacheDatosFirestore.docsAll;
+        }
+        if (!forzar && Array.isArray(cacheCotizacionesSolo)) {
+            return cacheCotizacionesSolo;
+        }
+        if (promesaCotizacionesSolo && !forzar) return promesaCotizacionesSolo;
+
+        const db = asegurarFirestoreRefacciones();
+        if (!db) return [];
+
+        promesaCotizacionesSolo = db.collection("cotizaciones").get()
+            .then(snap => {
+                const lista = [];
+                snap.forEach(doc => lista.push(doc.data() || {}));
+                cacheCotizacionesSolo = lista;
+                return lista;
+            })
+            .catch(err => {
+                console.error("Error leyendo cotizaciones Refacciones (caché compartida):", err);
+                return cacheCotizacionesSolo || [];
+            })
+            .finally(() => {
+                promesaCotizacionesSolo = null;
+            });
+        return promesaCotizacionesSolo;
+    };
 
     function procesarYRenderizarKpi(datos) {
         const { ubicaciones, piezasInventario, sobrantes, obsoletos, obsVencido, docsAll, semanasDisp } = datos;

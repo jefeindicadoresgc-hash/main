@@ -14,6 +14,8 @@
         kpiConfig: {},
         kpiData: {},
         kpiLineasData: {},
+        aceiteSinteticoData: {},
+        aceiteRespaldoSnap: {},
         serviciosData: {},
         serviciosFacturasDetalle: {},
         costosMoFacturas: {},
@@ -147,6 +149,44 @@
             entry.horas_mo = Math.round((entry.horas_mo + cantHrs) * 100) / 100;
         });
         return res;
+    }
+
+    function extraerMetricasAceiteSintetico(filas) {
+        let litros5w = 0;
+        let lineas5w = 0;
+        let litros10w = 0;
+        const fac5w = new Map();
+        const fac10w = new Map();
+
+        (filas || []).forEach((row, idx) => {
+            const clas = String(row['CLASIFICACION'] || '').trim().toUpperCase();
+            if (clas !== 'REFACCIONES') return;
+            const desc = String(row['DESCRIPCION'] || '').trim().toUpperCase();
+            const cant = num(row['CANT./HRS.']);
+            const claveFac = normClaveFactura(row['NO.FACTURA'] || row['ORDEN'] || `ROW_${idx}`);
+
+            if (/5W[\s\-]*30/i.test(desc)) {
+                litros5w += cant;
+                lineas5w += 1;
+                fac5w.set(claveFac, (fac5w.get(claveFac) || 0) + cant);
+            } else if (/(10W[\s\-]*30|COBRAND)/i.test(desc)) {
+                litros10w += cant;
+                fac10w.set(claveFac, (fac10w.get(claveFac) || 0) + cant);
+            }
+        });
+
+        let ordenes5w = 0;
+        fac5w.forEach(lts => { if (lts > 0) ordenes5w++; });
+        let ordenes10w = 0;
+        fac10w.forEach(lts => { if (lts > 0) ordenes10w++; });
+
+        return {
+            litros_5w30: Math.round(litros5w * 100) / 100,
+            ordenes_5w30: ordenes5w,
+            lineas_5w30: lineas5w,
+            litros_10w30: Math.round(litros10w * 100) / 100,
+            ordenes_10w30: ordenes10w
+        };
     }
     // #endregion
 
@@ -427,55 +467,87 @@
     }
 
     function renderizarQaYEficiencia() {
-        // 1. Tabla Eficiencia del Asesor (exacta a Tab 4 de app.py)
+        // 1. Tabla Eficiencia del Asesor (Wurth + Aceite Sintético 5W30 por litros + Paquete Oro)
         const contEf = document.getElementById('sab-eficiencia-container');
         const asesores = Array.from(new Set([
             ...Object.keys(state.serviciosData || {}),
-            ...Object.keys(state.kpiData || {})
+            ...Object.keys(state.kpiData || {}),
+            ...Object.keys(state.aceiteSinteticoData || {}),
+            ...Object.keys(state.aceiteRespaldoSnap || {})
         ]));
 
         if (contEf) {
             if (asesores.length === 0) {
                 contEf.innerHTML = `<div style="padding:18px; color:var(--texto-secundario);">Procesa un Excel y presiona Memorizar para ver la eficiencia.</div>`;
             } else {
-                const cols = asesores.map(a => a.split(/\s+/)[0] || a);
-                const rWurth = [], rPromAc = [], rOrdAc = [], rEfiAc = [];
-                let sumServ = 0, sumKits = 0, sum5wQty = 0, sum5wLines = 0;
+                const cols = asesores.map(a => {
+                    const partes = a.trim().split(/\s+/);
+                    return partes.length >= 2 ? `${partes[0]} ${partes[1]}` : (partes[0] || a);
+                });
+                const rWurth = [], rLts5w = [], rPromServ = [], rPromOrd = [], rOrdAc = [], rEfiAc = [], r10w = [];
+                let sumServ = 0, sumKits = 0, sum5wLts = 0, sum5wOrd = 0, sum10wLts = 0, sum10wOrd = 0;
 
                 asesores.forEach(ase => {
                     const totServ = Object.values(state.serviciosData[ase] || {}).reduce((s, v) => s + num(v), 0);
                     const kData = state.kpiData[ase] || {};
                     const kLin = state.kpiLineasData[ase] || {};
-                    let kitsQty = 0, acQty = 0, acLines = 0;
+                    let kitsQty = 0, fallback5wQty = 0, fallback5wLin = 0;
                     Object.entries(kData).forEach(([c, v]) => {
                         const u = String(c).toUpperCase();
                         if (u.startsWith('KIT')) kitsQty += num(v);
-                        if (u.includes('5W30')) acQty += num(v);
+                        if (/5W[\s\-]*30/i.test(u)) fallback5wQty += num(v);
                     });
                     Object.entries(kLin).forEach(([c, v]) => {
-                        if (String(c).toUpperCase().includes('5W30')) acLines += num(v);
+                        if (/5W[\s\-]*30/i.test(String(c).toUpperCase())) fallback5wLin += num(v);
                     });
 
-                    sumServ += totServ; sumKits += kitsQty; sum5wQty += acQty; sum5wLines += acLines;
+                    // Prioridad: 1) aceite_sintetico_data guardado, 2) respaldo snap_crudo_* en memoria, 3) fallback kpi_data
+                    const aceiteInfo = state.aceiteSinteticoData[ase] || state.aceiteRespaldoSnap[ase] || null;
+                    const lts5w = aceiteInfo ? num(aceiteInfo.litros_5w30) : fallback5wQty;
+                    const ord5w = aceiteInfo ? num(aceiteInfo.ordenes_5w30) : fallback5wLin;
+                    const lts10w = aceiteInfo ? num(aceiteInfo.litros_10w30) : 0;
+                    const ord10w = aceiteInfo ? num(aceiteInfo.ordenes_10w30) : 0;
+
+                    sumServ += totServ;
+                    sumKits += kitsQty;
+                    sum5wLts += lts5w;
+                    sum5wOrd += ord5w;
+                    sum10wLts += lts10w;
+                    sum10wOrd += ord10w;
+
+                    const efiPct = totServ > 0 ? (ord5w / totServ) * 100 : 0;
+                    const colEfi = efiPct >= 80 ? 'var(--color-ok)' : (efiPct >= 65 ? 'var(--color-alerta)' : 'var(--color-error)');
+
                     rWurth.push(totServ > 0 ? `${Math.round((kitsQty / totServ) * 100)}%` : '0%');
-                    rPromAc.push(totServ > 0 ? (acQty / totServ).toFixed(2) : '0.00');
-                    rOrdAc.push(String(Math.round(acLines)));
-                    rEfiAc.push(totServ > 0 ? `${Math.round((acLines / totServ) * 100)}%` : '0%');
+                    rLts5w.push(`${lts5w.toLocaleString('es-MX', { maximumFractionDigits: 1 })} L`);
+                    rPromServ.push(totServ > 0 ? `${(lts5w / totServ).toFixed(2)} L` : '0.00 L');
+                    rPromOrd.push(ord5w > 0 ? `${(lts5w / ord5w).toFixed(2)} L` : '0.00 L');
+                    rOrdAc.push(`${Math.round(ord5w)} <span style="font-size:0.72rem; color:var(--texto-secundario);">/ ${totServ}</span>`);
+                    rEfiAc.push(`<span style="color:${colEfi}; font-weight:700;">${efiPct.toFixed(1)}%</span>`);
+                    r10w.push(`${lts10w.toLocaleString('es-MX', { maximumFractionDigits: 1 })} L <span style="font-size:0.72rem; color:var(--texto-secundario);">(${Math.round(ord10w)} órd.)</span>`);
                 });
 
                 const pWurth = sumServ > 0 ? `${Math.round((sumKits / sumServ) * 100)}%` : '0%';
-                const pPromAc = sumServ > 0 ? (sum5wQty / sumServ).toFixed(2) : '0.00';
-                const pEfiAc = sumServ > 0 ? `${Math.round((sum5wLines / sumServ) * 100)}%` : '0%';
+                const pPromServ = sumServ > 0 ? `${(sum5wLts / sumServ).toFixed(2)} L` : '0.00 L';
+                const pPromOrd = sum5wOrd > 0 ? `${(sum5wLts / sum5wOrd).toFixed(2)} L` : '0.00 L';
+                const pEfiPct = sumServ > 0 ? (sum5wOrd / sumServ) * 100 : 0;
+                const pColEfi = pEfiPct >= 80 ? 'var(--color-ok)' : (pEfiPct >= 65 ? 'var(--color-alerta)' : 'var(--color-error)');
 
                 contEf.innerHTML = `<table>
-                    <thead><tr><th style="text-align:left;">Indicador</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}<th>Promedio</th></tr></thead>
+                    <thead><tr><th style="text-align:left;">Indicador</th>${cols.map(c => `<th>${esc(c)}</th>`).join('')}<th>Total / Prom.</th></tr></thead>
                     <tbody>
-                        <tr><td style="text-align:left; font-weight:700;">WURTH</td>${rWurth.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700;">${pWurth}</td></tr>
-                        <tr><td style="text-align:left; font-weight:700;">PROMEDIO DE ACEITE SINTÉTICO</td>${rPromAc.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700;">${pPromAc}</td></tr>
-                        <tr style="background:#fdf2e9;"><td style="text-align:left; font-weight:700;">ÓRDENES CON ACEITE SINTÉTICO</td>${rOrdAc.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700;">${Math.round(sum5wLines)}</td></tr>
-                        <tr><td style="text-align:left; font-weight:700;">EFICIENCIA PAQUETE ORO</td>${rEfiAc.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700; color:var(--color-ok);">${pEfiAc}</td></tr>
+                        <tr><td style="text-align:left; font-weight:700;">WURTH (KITS / SERVICIOS)</td>${rWurth.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700;">${pWurth}</td></tr>
+                        <tr style="background:#f4f8ff;"><td style="text-align:left; font-weight:700;">LITROS ACEITE SINTÉTICO (5W30)</td>${rLts5w.map(v => `<td style="font-weight:700; color:#1d4ed8;">${v}</td>`).join('')}<td style="font-weight:700; color:#1d4ed8;">${sum5wLts.toLocaleString('es-MX', { maximumFractionDigits: 1 })} L</td></tr>
+                        <tr><td style="text-align:left; font-weight:700;">PROMEDIO ACEITE SINTÉTICO (LTS / SERVICIO)</td>${rPromServ.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700;">${pPromServ}</td></tr>
+                        <tr><td style="text-align:left; font-weight:700;">PROMEDIO POR ORDEN 5W30 (LTS / ORDEN)</td>${rPromOrd.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700;">${pPromOrd}</td></tr>
+                        <tr style="background:#fdf2e9;"><td style="text-align:left; font-weight:700;">ÓRDENES CON ACEITE SINTÉTICO (FACTURAS ÚNICAS)</td>${rOrdAc.map(v => `<td style="font-weight:700;">${v}</td>`).join('')}<td style="font-weight:700;">${Math.round(sum5wOrd)} <span style="font-size:0.72rem; color:var(--texto-secundario);">/ ${sumServ}</span></td></tr>
+                        <tr><td style="text-align:left; font-weight:700;">EFICIENCIA PAQUETE ORO (ÓRD. 5W30 / SERV.)</td>${rEfiAc.map(v => `<td>${v}</td>`).join('')}<td style="font-weight:700; color:${pColEfi};">${pEfiPct.toFixed(1)}%</td></tr>
+                        <tr><td style="text-align:left; font-weight:600; color:var(--texto-secundario);">ACEITE 10W30 / COBRAND (REFERENCIA)</td>${r10w.map(v => `<td style="color:var(--texto-secundario);">${v}</td>`).join('')}<td style="font-weight:600; color:var(--texto-secundario);">${sum10wLts.toLocaleString('es-MX', { maximumFractionDigits: 1 })} L (${Math.round(sum10wOrd)} órd.)</td></tr>
                     </tbody>
-                </table>`;
+                </table>
+                <div style="margin-top:8px; font-size:0.73rem; color:var(--texto-secundario);">
+                    Cálculo 5W30: suma de litros (<code>CANT./HRS.</code>) en refacciones <code>5W30</code> y conteo de facturas únicas (agrupa líneas extra en la misma orden sin duplicar).
+                </div>`;
             }
         }
 
@@ -567,6 +639,10 @@
                 await guardarDoc('kpi_lineas_data', state.kpiLineasData);
             }
 
+            // Aceite sintético 5W30 por litros y facturas únicas (independiente de kpiConfig)
+            state.aceiteSinteticoData[nombreKpi] = extraerMetricasAceiteSintetico(state.dfCrudo);
+            await guardarDoc('aceite_sintetico_data', state.aceiteSinteticoData);
+
             // Servicios de mantenimiento
             const servRes = {};
             CATEGORIAS_KM.forEach(c => servRes[c] = 0);
@@ -648,6 +724,9 @@
 
             state.serviciosFacturasDetalle[nombre] = extraerDetalleFacturasMantenimiento(state.dfCrudo, nombre);
             await guardarDoc('servicios_facturas_detalle', state.serviciosFacturasDetalle);
+
+            state.aceiteSinteticoData[nombre] = extraerMetricasAceiteSintetico(state.dfCrudo);
+            await guardarDoc('aceite_sintetico_data', state.aceiteSinteticoData);
 
             const nuevosMo = extraerCostosMoFacturas(state.dfCrudo, nombre);
             if (Object.keys(nuevosMo).length > 0) {
@@ -800,6 +879,9 @@
         ['resumen', 'analisis', 'config', 'caratula', 'qa'].forEach(id => {
             document.getElementById(`sab-panel-${id}`)?.classList.toggle('oculto', id !== tab);
         });
+        if (tab === 'resumen' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
+            setTimeout(() => window.dibujarGraficasAsesoresDetalle(true), 60);
+        }
         if (tab === 'config') renderizarConfig();
         if (tab === 'caratula') renderizarCaratula();
         if (tab === 'qa') renderizarQaYEficiencia();
@@ -977,60 +1059,48 @@
         // QA y Reiniciar KPIs
         document.getElementById('sab-qa-asesor')?.addEventListener('change', (e) => cargarQaAsesor(e.target.value));
         document.getElementById('sab-btn-reiniciar-kpis')?.addEventListener('click', async () => {
-            if (!confirm('¿Reiniciar KPIs mensuales, Wurth y Servicios a cero? (No borra el histórico de costos MO de técnicos).')) return;
+            if (!confirm('¿Reiniciar KPIs mensuales, Wurth, Aceite 5W30 y Servicios a cero? (No borra el histórico de costos MO de técnicos).')) return;
             await guardarDoc('kpi_data', {});
             await guardarDoc('kpi_lineas_data', {});
+            await guardarDoc('aceite_sintetico_data', {});
             await guardarDoc('servicios_data', {});
             window.mostrarToast('KPIs mensuales reiniciados.');
         });
 
-        // Escucha en tiempo real de Firestore comisiones_app
-        if (window.dbFirestore) {
-            window.dbFirestore.collection('comisiones_app').onSnapshot((snapshot) => {
-                snapshot.forEach(doc => {
-                    const d = doc.data()?.datos;
-                    switch (doc.id) {
-                        case 'penalizaciones':
-                            state.penalizaciones = Array.isArray(d) ? d : [];
-                            break;
-                        case 'conceptos_autorizados':
-                            state.conceptosAutorizados = Array.isArray(d) ? d : [];
-                            break;
-                        case 'asesores_config':
-                            state.asesoresConfig = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'historial_auditorias':
-                            state.historialAuditorias = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'datos_caratula':
-                            state.datosCaratula = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'kpi_config':
-                            state.kpiConfig = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'kpi_data':
-                            state.kpiData = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'kpi_lineas_data':
-                            state.kpiLineasData = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'servicios_data':
-                            state.serviciosData = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'servicios_facturas_detalle':
-                            state.serviciosFacturasDetalle = d && typeof d === 'object' ? d : {};
-                            break;
-                        case 'costos_mo_facturas':
-                            state.costosMoFacturas = d && typeof d === 'object' ? d : {};
-                            break;
+        // Escucha compartida vía DataHub (evita abrir un 2do onSnapshot sobre comisiones_app)
+        if (window.DataHub) {
+            window.DataHub.subscribe('comisiones_app', ({ docs }) => {
+                if (!docs) return;
+                state.penalizaciones = Array.isArray(docs.penalizaciones) ? docs.penalizaciones : [];
+                state.conceptosAutorizados = Array.isArray(docs.conceptos_autorizados) ? docs.conceptos_autorizados : [];
+                state.asesoresConfig = docs.asesores_config && typeof docs.asesores_config === 'object' ? docs.asesores_config : {};
+                state.historialAuditorias = docs.historial_auditorias && typeof docs.historial_auditorias === 'object' ? docs.historial_auditorias : {};
+                state.datosCaratula = docs.datos_caratula && typeof docs.datos_caratula === 'object' ? docs.datos_caratula : {};
+                state.kpiConfig = docs.kpi_config && typeof docs.kpi_config === 'object' ? docs.kpi_config : {};
+                state.kpiData = docs.kpi_data && typeof docs.kpi_data === 'object' ? docs.kpi_data : {};
+                state.kpiLineasData = docs.kpi_lineas_data && typeof docs.kpi_lineas_data === 'object' ? docs.kpi_lineas_data : {};
+                state.aceiteSinteticoData = docs.aceite_sintetico_data && typeof docs.aceite_sintetico_data === 'object' ? docs.aceite_sintetico_data : {};
+                state.serviciosData = docs.servicios_data && typeof docs.servicios_data === 'object' ? docs.servicios_data : {};
+                state.serviciosFacturasDetalle = docs.servicios_facturas_detalle && typeof docs.servicios_facturas_detalle === 'object' ? docs.servicios_facturas_detalle : {};
+                state.costosMoFacturas = docs.costos_mo_facturas && typeof docs.costos_mo_facturas === 'object' ? docs.costos_mo_facturas : {};
+
+                // Auto-respaldo en memoria desde snap_crudo_* para asesores que aún no tienen aceite_sintetico_data guardado
+                const respaldoAceite = {};
+                Object.entries(docs).forEach(([id, val]) => {
+                    if (id.startsWith('snap_crudo_') && Array.isArray(val)) {
+                        const ase = id.replace('snap_crudo_', '');
+                        if (!state.aceiteSinteticoData[ase]) {
+                            respaldoAceite[ase] = extraerMetricasAceiteSintetico(val);
+                        }
                     }
                 });
+                state.aceiteRespaldoSnap = respaldoAceite;
 
                 renderizarHistorial();
                 if (state.subTab === 'config') renderizarConfig();
                 if (state.subTab === 'caratula') renderizarCaratula();
                 if (state.subTab === 'qa') renderizarQaYEficiencia();
-            }, (err) => console.error('Error sincronizando comisiones_app:', err));
+            });
         }
     });
     // #endregion

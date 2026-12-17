@@ -7,7 +7,11 @@ const instanciasGraficas = {
     citasDiarias: null,
     noShowDiarios: null,
     sleepingDiarios: null,
-    rentabilidadLineas: null
+    rentabilidadLineas: null,
+    asesoresVentasDetalle: null,
+    asesoresKpiRef: null,
+    asesoresServicios: null,
+    asesoresRecepcion: null
 };
 
 window.modoGraficaRentabilidad = 'total'; // 'total' | 'divisiones'
@@ -73,6 +77,13 @@ function renderizarGrafica(clave, canvasId, config) {
         console.error(`Error renderizando gráfica (${clave}):`, err);
     }
 }
+
+window.GraficasCore = {
+    PALETA,
+    formatearEjeDinero,
+    calcularAvanceIdealMes,
+    renderizarGrafica
+};
 // #endregion
 
 // #region 2. GRÁFICA 1: TERMÓMETRO DE AVANCE VS. DÍA DE HOY (%)
@@ -993,7 +1004,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     setTimeout(() => {
         window.actualizarGraficas(true);
-        window.dibujarGraficaRentabilidad();
+        if (window.vistaAdminActual === 'rentabilidad') window.dibujarGraficaRentabilidad();
+        if (window.vistaAdminActual === 'asesores' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
+            window.dibujarGraficasAsesoresDetalle(true);
+        }
     }, 600);
 });
 // #endregion

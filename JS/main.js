@@ -144,6 +144,9 @@ window.cambiarVistaAdmin = function (vista) {
     if (vista === 'rentabilidad' && typeof window.dibujarGraficaRentabilidad === 'function') {
         setTimeout(() => window.dibujarGraficaRentabilidad(), 60);
     }
+    if (vista === 'asesores' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
+        setTimeout(() => window.dibujarGraficasAsesoresDetalle(true), 60);
+    }
     if (vista === 'citas') {
         setTimeout(() => {
             if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
@@ -251,6 +254,9 @@ window.cargarSnapshotMes = function (silent = false) {
         const labelAsesores = document.getElementById('asesores-fecha-act');
         if (labelAsesores) labelAsesores.innerText = "ÚLTIMA SINCRONIZACIÓN: SIN DATOS";
         window.totalServiciosAsesores = 0;
+        window.datosAsesoresGrafica = { labels: [], objetivos: [], ventas: [] };
+        window.datosAsesoresDetalleGrafica = { ventas: null, kpiRef: null, servicios: null };
+        if (typeof window.dibujarGraficasAsesoresDetalle === 'function') window.dibujarGraficasAsesoresDetalle();
     } else if (window.datosAsesoresLive) {
         window.datosAsesores = window.datosAsesoresLive;
         if (typeof window.construirTablasAsesores === 'function') window.construirTablasAsesores();

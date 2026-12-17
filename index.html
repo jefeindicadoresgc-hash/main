@@ -11,11 +11,11 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
     <!-- #endregion -->
 </head>
 <body>
@@ -525,28 +525,117 @@
                 </div>
             </div>
 
-            <!-- SUB-TAB 1: RESUMEN EJECUTIVO (TABLAS ORIGINALES) -->
+            <!-- SUB-TAB 1: RESUMEN EJECUTIVO (TABLAS + GRÁFICAS GERENCIALES) -->
             <div id="sab-panel-resumen">
                 <div class="asesores-content-container">
                     <div class="asesores-grid-top">
                         <div class="tarjeta-panel">
-                            <h3 class="panel-subtitulo">Objetivo de Ventas</h3>
+                            <div class="asesores-card-head">
+                                <h3 class="panel-subtitulo" style="margin:0;">Objetivo de Ventas</h3>
+                                <span id="asesores-ventas-ritmo-pill" class="status-pill">Ritmo ideal: —</span>
+                            </div>
                             <div id="asesores-ventas-objetivos" class="tabla-scroll"></div>
+
+                            <div class="asesores-chart-section">
+                                <div class="asesores-chart-toolbar">
+                                    <div id="asesores-ventas-resumen-strip" class="asesores-mini-strip"></div>
+                                    <div class="rent-chart-controles">
+                                        <button type="button" class="btn-pildora pildora-activa" data-ase-ventas-modo="montos">Montos ($)</button>
+                                        <button type="button" class="btn-pildora" data-ase-ventas-modo="alcance">% Alcance</button>
+                                    </div>
+                                </div>
+                                <div class="admin-chart-canvas-wrap asesores-canvas-ventas">
+                                    <canvas id="chartAsesoresVentasDetalle"></canvas>
+                                </div>
+                            </div>
                         </div>
-                        <div class="tarjeta-panel">
-                            <h3 class="panel-subtitulo">Desglose de Comisiones</h3>
-                            <div id="asesores-pagos-totales" class="tabla-scroll"></div>
+
+                        <div class="asesores-col-stack">
+                            <div class="tarjeta-panel">
+                                <h3 class="panel-subtitulo">Desglose de Comisiones</h3>
+                                <div id="asesores-pagos-totales" class="tabla-scroll"></div>
+                            </div>
+
+                            <div class="tarjeta-panel">
+                                <div class="asesores-card-head">
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <h3 class="panel-subtitulo" style="margin:0;">Recepción y Sleeping Over</h3>
+                                        <span id="asesores-recepcion-pill" class="status-pill">Sincronizando...</span>
+                                    </div>
+                                    <div class="asesores-view-switch" role="tablist" aria-label="Cambiar vista de Recepción">
+                                        <button type="button" class="asesores-switch-btn activo" data-ase-rec-vista="grafica" role="tab" aria-selected="true">Gráfica</button>
+                                        <button type="button" class="asesores-switch-btn" data-ase-rec-vista="sleeping" role="tab" aria-selected="false">Sleeping Over</button>
+                                    </div>
+                                </div>
+
+                                <div id="asesores-recepcion-strip" class="asesores-mini-strip" style="margin-bottom:10px;"></div>
+
+                                <div id="asesores-rec-vista-grafica">
+                                    <div class="admin-chart-canvas-wrap asesores-canvas-recepcion">
+                                        <canvas id="chartAsesoresRecepcion"></canvas>
+                                    </div>
+                                </div>
+
+                                <div id="asesores-rec-vista-sleeping" class="oculto">
+                                    <div id="asesores-sleeping-detalle" class="tabla-scroll" style="max-height:230px;"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <div class="asesores-stack-full">
                         <div class="tarjeta-panel">
-                            <h3 class="panel-subtitulo">Objetivos y KPIs (Refacciones)</h3>
-                            <div id="asesores-kpi-refacciones" class="tabla-scroll"></div>
+                            <div class="asesores-card-head">
+                                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                    <h3 class="panel-subtitulo" style="margin:0;">Objetivos y KPIs (Refacciones)</h3>
+                                    <span id="asesores-kpi-ref-pill" class="status-pill">Sin datos</span>
+                                </div>
+                                <div class="asesores-view-switch" role="tablist" aria-label="Cambiar vista de Refacciones">
+                                    <button type="button" class="asesores-switch-btn activo" data-ase-kpi-vista="grafica" role="tab" aria-selected="true">Gráfica</button>
+                                    <button type="button" class="asesores-switch-btn" data-ase-kpi-vista="tabla" role="tab" aria-selected="false">Tabla</button>
+                                </div>
+                            </div>
+
+                            <div id="asesores-kpi-ref-vista-grafica">
+                                <div class="asesores-chart-toolbar">
+                                    <div id="asesores-kpi-ref-strip" class="asesores-mini-strip"></div>
+                                    <div class="rent-chart-controles">
+                                        <button type="button" class="btn-pildora pildora-activa" data-ase-kpi-modo="unidades">Unidades</button>
+                                        <button type="button" class="btn-pildora" data-ase-kpi-modo="alcance">% Alcance</button>
+                                        <button type="button" class="btn-pildora" data-ase-kpi-modo="penetracion">Penetración / Serv.</button>
+                                    </div>
+                                </div>
+                                <div class="admin-chart-canvas-wrap asesores-canvas-kpi">
+                                    <canvas id="chartAsesoresKpiRefacciones"></canvas>
+                                </div>
+                            </div>
+
+                            <div id="asesores-kpi-ref-vista-tabla" class="oculto">
+                                <div id="asesores-kpi-refacciones" class="tabla-scroll"></div>
+                            </div>
                         </div>
+
                         <div class="tarjeta-panel">
-                            <h3 class="panel-subtitulo">Cantidad de Servicios</h3>
-                            <div id="asesores-cantidad-servicios" class="tabla-scroll"></div>
+                            <div class="asesores-card-head">
+                                <h3 class="panel-subtitulo" style="margin:0;">Cantidad de Servicios</h3>
+                                <span id="asesores-servicios-pill" class="status-pill">Sin datos</span>
+                            </div>
+                            <div class="asesores-servicios-split">
+                                <div id="asesores-cantidad-servicios" class="tabla-scroll"></div>
+                                <div class="asesores-servicios-chart-pane">
+                                    <div class="asesores-chart-toolbar" style="margin-bottom:10px;">
+                                        <span class="asesores-chart-caption" id="asesores-servicios-chart-titulo">Distribución por Kilometraje</span>
+                                        <div class="rent-chart-controles">
+                                            <button type="button" class="btn-pildora pildora-activa" data-ase-serv-modo="asesor">Por Asesor</button>
+                                            <button type="button" class="btn-pildora" data-ase-serv-modo="retencion">Curva de Retención</button>
+                                        </div>
+                                    </div>
+                                    <div class="admin-chart-canvas-wrap asesores-canvas-servicios">
+                                        <canvas id="chartAsesoresServicios"></canvas>
+                                    </div>
+                                    <div id="asesores-servicios-strip" class="asesores-mini-strip" style="margin-top:10px;"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -730,152 +819,238 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                         <span id="vp-admin-periodo-pill" class="status-pill">● En vivo · Mes seleccionado</span>
-                        <button type="button" id="btnVpPeriodoMes" class="btn-pildora pildora-activa">Mes actual</button>
-                        <button type="button" id="btnVpPeriodoTodos" class="btn-pildora">Histórico completo</button>
+                        <button type="button" id="btnVpPeriodoMes" class="btn-pildora pildora-activa">Mes</button>
+                        <button type="button" id="btnVpPeriodoSemana" class="btn-pildora">Semana</button>
+                        <select id="vp-filtro-semana" class="admin-select oculto" aria-label="Seleccionar semana"></select>
                         <select id="vp-filtro-asesor" class="admin-select" aria-label="Filtrar por asesor">
                             <option value="ALL">Todos los asesores</option>
                             <option value="JARED">Luis Jared</option>
                             <option value="EUGENIA">Eugenia Narcia</option>
                         </select>
-                        <select id="vp-filtro-modelo" class="admin-select" aria-label="Filtrar por modelo de vehículo">
-                            <option value="ALL">Todos los modelos</option>
-                        </select>
-                        <select id="vp-filtro-estatus" class="admin-select" aria-label="Filtrar por estatus">
-                            <option value="ALL">Todos los estatus</option>
-                            <option value="SIN_CONTACTO">Sin contacto</option>
-                            <option value="EN_SEGUIMIENTO">En seguimiento</option>
-                            <option value="RECUPERADA">Recuperadas</option>
-                            <option value="PERDIDA">Perdida definitiva</option>
-                            <option value="SIN_STOCK">Solo falta de stock</option>
-                        </select>
                     </div>
-                    <input type="text" id="vp-admin-buscar" class="admin-input" placeholder="Buscar folio, cliente, pieza, placas..." style="width:250px;">
+                    <input type="text" id="vp-admin-buscar" class="admin-input" placeholder="Buscar folio, cliente, pieza, placas..." style="width:240px;">
                 </div>
                 <div class="vp-modelos-chips-bar" id="vp-modelos-chips"></div>
             </div>
 
-            <div class="admin-grid-4">
-                <div class="admin-kpi-box clickable kpi-activo" id="kpiVpTotal" data-vp-filter="ALL" title="Ver todas las ventas perdidas del periodo">
-                    <div class="admin-kpi-lbl">Órdenes con Venta Perdida</div>
-                    <div class="admin-kpi-val" id="vp-kpi-ordenes">0</div>
-                    <div class="admin-kpi-sub" id="vp-kpi-incidencia">0% de 0 recibidos · 0 piezas</div>
+            <!-- Barra compacta de KPIs clicables (sustituye tarjetas gigantes) -->
+            <div class="vp-kpi-strip" role="group" aria-label="Resumen rápido Ventas Perdidas">
+                <button type="button" class="vp-kpi-pill kpi-activo" id="kpiVpTotal" data-vp-filter="ALL" title="Ver todas las ventas perdidas del periodo">
+                    <span class="vp-kpi-pill-lbl">Órdenes VP</span>
+                    <strong class="vp-kpi-pill-val" id="vp-kpi-ordenes">0</strong>
+                    <span class="vp-kpi-pill-sub" id="vp-kpi-incidencia">0% incid. · 0 pz</span>
+                </button>
+                <button type="button" class="vp-kpi-pill" id="kpiVpRecuperadas" data-vp-filter="RECUPERADA" title="Filtrar ventas recuperadas">
+                    <span class="vp-kpi-pill-lbl">Recuperación</span>
+                    <strong class="vp-kpi-pill-val" id="vp-kpi-recup" style="color:var(--color-ok);">0%</strong>
+                    <span class="vp-kpi-pill-sub" id="vp-kpi-recup-sub">0 recup. · 0 seg.</span>
+                </button>
+                <button type="button" class="vp-kpi-pill" id="kpiVpSeguimiento" data-vp-filter="EN_SEGUIMIENTO" title="Filtrar casos en seguimiento">
+                    <span class="vp-kpi-pill-lbl">Seguimiento</span>
+                    <strong class="vp-kpi-pill-val" id="vp-kpi-contacto">0%</strong>
+                    <span class="vp-kpi-pill-sub" id="vp-kpi-contacto-sub">Prom: 0.0 d</span>
+                </button>
+                <button type="button" class="vp-kpi-pill" id="kpiVpSinContacto" data-vp-filter="SIN_CONTACTO" title="Filtrar casos sin contacto">
+                    <span class="vp-kpi-pill-lbl">Sin Contacto</span>
+                    <strong class="vp-kpi-pill-val" id="vp-kpi-sincont" style="color:var(--color-error);">0</strong>
+                    <span class="vp-kpi-pill-sub" id="vp-kpi-sincont-sub">0 rezagadas (+3d)</span>
+                </button>
+                <button type="button" class="vp-kpi-pill" id="kpiVpSinStock" data-vp-filter="SIN_STOCK" title="Filtrar rechazos por falta de stock en Refacciones">
+                    <span class="vp-kpi-pill-lbl">Falta Stock</span>
+                    <strong class="vp-kpi-pill-val" id="vp-kpi-sinstock" style="color:var(--color-error);">0%</strong>
+                    <span class="vp-kpi-pill-sub" id="vp-kpi-sinstock-sub">0 de 0 piezas</span>
+                </button>
+            </div>
+
+            <!-- 4 Gráficas Accionables al Frente (con switches Gráfica / Tabla) -->
+            <div class="admin-grid-2" style="margin-top:0; margin-bottom:16px;">
+                <!-- 1. Gestión y Recuperación por Asesor -->
+                <div class="admin-chart-card">
+                    <div class="asesores-card-head" style="margin-bottom:10px;">
+                        <div>
+                            <h3 style="margin:0; font-size:0.84rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;">Gestión y Recuperación por Asesor</h3>
+                            <span id="vp-top-resumen-pill" style="font-size:0.72rem; color:var(--texto-secundario);">Pieza top: — · Modelo top: —</span>
+                        </div>
+                        <div class="asesores-view-switch" role="tablist" aria-label="Vista Asesores VP">
+                            <button type="button" class="asesores-switch-btn activo" data-vp-ase-vista="grafica" role="tab" aria-selected="true">Gráfica</button>
+                            <button type="button" class="asesores-switch-btn" data-vp-ase-vista="tabla" role="tab" aria-selected="false">Tabla</button>
+                        </div>
+                    </div>
+                    <div id="vp-ase-vista-grafica" class="admin-chart-canvas-wrap" style="height:255px;">
+                        <canvas id="chartVpAsesores"></canvas>
+                    </div>
+                    <div id="vp-ase-vista-tabla" class="tabla-scroll oculto" style="max-height:255px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="text-align:left;">Asesor</th>
+                                    <th>Recib.</th>
+                                    <th>VP</th>
+                                    <th>% Inc.</th>
+                                    <th>Sin Cont.</th>
+                                    <th>% Cont.</th>
+                                    <th>Recup.</th>
+                                    <th>1er Cont.</th>
+                                    <th>% Stock</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-vp-asesores">
+                                <tr><td colspan="9" style="padding:18px; color:var(--texto-secundario);">Sincronizando...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-                <div class="admin-kpi-box clickable" id="kpiVpRecuperadas" data-vp-filter="RECUPERADA" title="Filtrar ventas recuperadas">
-                    <div class="admin-kpi-lbl">Tasa de Recuperación</div>
-                    <div class="admin-kpi-val" id="vp-kpi-recup" style="color:var(--color-ok);">0%</div>
-                    <div class="admin-kpi-sub" id="vp-kpi-recup-sub">0 recuperadas · 0 en seguimiento</div>
+
+                <!-- 2. Qué Pedir a Refacciones (Faltantes Sin Stock vs Demanda Total) -->
+                <div class="admin-chart-card" id="vp-pedido-panel">
+                    <div class="asesores-card-head" style="margin-bottom:10px;">
+                        <div>
+                            <h3 id="vp-pedido-titulo" style="margin:0; font-size:0.84rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;">Faltantes Sin Stock vs Demanda</h3>
+                            <span id="vp-pedido-pill" style="font-size:0.72rem; color:var(--texto-secundario);">0 piezas para revisar</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <button type="button" id="btnVpCopiarPedido" class="btn-pildora" style="padding:4px 10px; font-size:0.74rem;" title="Copiar lista de pedido sugerido">📋 Copiar pedido</button>
+                            <div class="asesores-view-switch" role="tablist" aria-label="Vista Pedido Refacciones">
+                                <button type="button" class="asesores-switch-btn activo" data-vp-ped-vista="grafica" role="tab" aria-selected="true">Gráfica</button>
+                                <button type="button" class="asesores-switch-btn" data-vp-ped-vista="partes" role="tab" aria-selected="false">No. Parte</button>
+                                <button type="button" class="asesores-switch-btn" data-vp-ped-vista="tabla" role="tab" aria-selected="false">Tabla</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="vp-ped-vista-grafica" class="admin-chart-canvas-wrap" style="height:255px;">
+                        <canvas id="chartVpSinStock"></canvas>
+                    </div>
+                    <div id="vp-ped-vista-partes" class="tabla-scroll oculto" style="max-height:255px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="text-align:left;">No. Parte</th>
+                                    <th style="text-align:left;">Descripción</th>
+                                    <th>Sin Stock</th>
+                                    <th>Pz</th>
+                                    <th>Monto Pot.</th>
+                                    <th>Prioridad</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-vp-partes-mini">
+                                <tr><td colspan="6" style="padding:18px; color:var(--texto-secundario);">Sincronizando números de parte...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="vp-ped-vista-tabla" class="tabla-scroll oculto" style="max-height:255px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="text-align:left;">Modelo</th>
+                                    <th style="text-align:left;">Pieza exacta</th>
+                                    <th>Sin Stock</th>
+                                    <th>Total</th>
+                                    <th>Prioridad</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-vp-pedido">
+                                <tr><td colspan="5" style="padding:18px; color:var(--texto-secundario);">Calculando piezas...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-                <div class="admin-kpi-box clickable" id="kpiVpSinContacto" data-vp-filter="SIN_CONTACTO" title="Filtrar casos sin contacto">
-                    <div class="admin-kpi-lbl">Disciplina de Seguimiento</div>
-                    <div class="admin-kpi-val" id="vp-kpi-contacto">0%</div>
-                    <div class="admin-kpi-sub" id="vp-kpi-contacto-sub">Prom: 0.0 d · 0 rezagadas (+3d)</div>
+
+                <!-- 3. Motivos de Rechazo / Top Categorías -->
+                <div class="admin-chart-card">
+                    <div class="asesores-card-head" style="margin-bottom:10px;">
+                        <div>
+                            <h3 id="vp-motivos-titulo" style="margin:0; font-size:0.84rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;">Motivos de Rechazo</h3>
+                            <span id="vp-chart-motivos-pill" style="font-size:0.72rem; color:var(--texto-secundario);">Clic en "Sin existencia" para filtrar</span>
+                        </div>
+                        <div class="asesores-view-switch" role="tablist" aria-label="Cambiar entre Motivos y Categorías">
+                            <button type="button" class="asesores-switch-btn activo" data-vp-mot-modo="motivos" role="tab" aria-selected="true">Motivos</button>
+                            <button type="button" class="asesores-switch-btn" data-vp-mot-modo="categorias" role="tab" aria-selected="false">Categorías</button>
+                        </div>
+                    </div>
+                    <div class="admin-chart-canvas-wrap" style="height:250px;">
+                        <canvas id="chartVpMotivos"></canvas>
+                    </div>
                 </div>
-                <div class="admin-kpi-box clickable" id="kpiVpSinStock" data-vp-filter="SIN_STOCK" title="Filtrar rechazos por falta de stock en Refacciones">
-                    <div class="admin-kpi-lbl">Falta Stock (Refacciones)</div>
-                    <div class="admin-kpi-val" id="vp-kpi-sinstock" style="color:var(--color-error);">0%</div>
-                    <div class="admin-kpi-sub" id="vp-kpi-sinstock-sub">0 de 0 piezas · Top: —</div>
+
+                <!-- 4. Modelos Hyundai / Tendencia en el Periodo -->
+                <div class="admin-chart-card">
+                    <div class="asesores-card-head" style="margin-bottom:10px;">
+                        <div>
+                            <h3 id="vp-modelos-titulo" style="margin:0; font-size:0.84rem; font-weight:700; text-transform:uppercase; letter-spacing:0.05em;">Modelos Hyundai con Más Rechazos</h3>
+                            <span id="vp-chart-modelos-pill" style="font-size:0.72rem; color:var(--texto-secundario);">Clic en una barra para filtrar</span>
+                        </div>
+                        <div class="asesores-view-switch" role="tablist" aria-label="Cambiar entre Modelos y Tendencia">
+                            <button type="button" class="asesores-switch-btn activo" data-vp-mod-modo="modelos" role="tab" aria-selected="true">Por Modelo</button>
+                            <button type="button" class="asesores-switch-btn" data-vp-mod-modo="tendencia" role="tab" aria-selected="false">Tendencia</button>
+                        </div>
+                    </div>
+                    <div class="admin-chart-canvas-wrap" style="height:250px;">
+                        <canvas id="chartVpModelos"></canvas>
+                    </div>
                 </div>
             </div>
 
-            <!-- Comparativa de Asesores -->
-            <div class="tarjeta-panel" style="margin-bottom:16px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-                    <h3 class="panel-subtitulo" style="margin:0;">Comparativa de Asesores · Gestión de Ventas Perdidas</h3>
-                    <span id="vp-top-resumen-pill" class="status-pill">Pieza top: — · Modelo top: —</span>
-                </div>
-                <div class="tabla-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th style="text-align:left;">Asesor</th>
-                                <th>Recibidos</th>
-                                <th>Órd. VP</th>
-                                <th>% Incid.</th>
-                                <th>Piezas</th>
-                                <th>Sin Contacto</th>
-                                <th>% Contacto</th>
-                                <th>Recuperadas</th>
-                                <th>Prom. 1er Contacto</th>
-                                <th>% Sin Stock</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tbody-vp-asesores">
-                            <tr><td colspan="10" style="padding:18px; color:var(--texto-secundario);">Sincronizando Ventas Perdidas...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Sugerencia de Pedido a Refacciones (por modelo y pieza exacta) -->
-            <div class="tarjeta-panel" style="margin-bottom:16px;" id="vp-pedido-panel">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+            <!-- Panel Prioritario: Números de Parte por Carro (Solo Asesores de Servicio · Gráfica por defecto + switch Tabla) -->
+            <div class="tarjeta-panel oculto" id="vp-partes-carro-panel" style="margin-bottom:16px;">
+                <div class="asesores-card-head" style="margin-bottom:10px;">
                     <div>
-                        <h3 class="panel-subtitulo" id="vp-pedido-titulo" style="margin:0;">📦 Qué pedir a Refacciones · Todos los modelos</h3>
-                        <div style="font-size:0.74rem; color:var(--texto-secundario); margin-top:2px;">Priorizado por piezas rechazadas por falta de existencia (Sin Stock) y demanda por modelo</div>
+                        <h3 class="panel-subtitulo" id="vp-partes-carro-titulo" style="margin:0;">Números de Parte Más Cotizados (Asesores de Servicio)</h3>
+                        <span id="vp-partes-carro-sub" style="font-size:0.73rem; color:var(--texto-secundario);">Ordenado de mayor a menor · Solo cotizaciones de Taller / Servicio (sin Mostrador)</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <span id="vp-pedido-pill" class="status-pill">0 piezas para revisar</span>
-                        <button type="button" id="btnVpCopiarPedido" class="btn-oscuro" style="padding:6px 14px; font-size:0.78rem;">📋 Copiar lista de pedido</button>
+                        <span id="vp-partes-carro-pill" class="status-pill">0 números de parte</span>
+                        <button type="button" id="btnVpCopiarPartesCarro" class="btn-pildora" style="padding:4px 11px; font-size:0.74rem;">📋 Copiar pedido</button>
+                        <div class="asesores-view-switch" role="tablist" aria-label="Vista Números de Parte por Carro">
+                            <button type="button" class="asesores-switch-btn activo" data-vp-pc-vista="grafica" role="tab" aria-selected="true">Gráfica</button>
+                            <button type="button" class="asesores-switch-btn" data-vp-pc-vista="tabla" role="tab" aria-selected="false">Tabla</button>
+                        </div>
                     </div>
                 </div>
-                <div class="tabla-scroll">
+                <div id="vp-pc-vista-grafica" class="admin-chart-canvas-wrap" style="height:290px;">
+                    <canvas id="chartVpPartesCarro"></canvas>
+                </div>
+                <div id="vp-pc-vista-tabla" class="tabla-scroll oculto" style="max-height:310px;">
                     <table>
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Modelo</th>
-                                <th style="text-align:left;">Categoría</th>
-                                <th style="text-align:left;">Pieza / Detalle exacto</th>
+                                <th>Prioridad</th>
+                                <th style="text-align:left;">No. Parte</th>
+                                <th style="text-align:left;">Descripción</th>
+                                <th>Origen</th>
+                                <th>Piezas Cot.</th>
                                 <th>Sin Stock</th>
-                                <th>Total Rechazos</th>
-                                <th>Prioridad de Pedido</th>
+                                <th>Monto Pot.</th>
                             </tr>
                         </thead>
-                        <tbody id="tbody-vp-pedido">
-                            <tr><td colspan="6" style="padding:18px; color:var(--texto-secundario);">Calculando piezas sugeridas...</td></tr>
+                        <tbody id="tbody-vp-partes-carro">
+                            <tr><td colspan="7" style="padding:18px; color:var(--texto-secundario);">Selecciona un carro para ver sus números de parte prioritarios...</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Gráficas de Análisis -->
-            <div class="admin-grid-2" style="margin-top:0; margin-bottom:16px;">
-                <div class="admin-chart-card">
-                    <div class="admin-chart-head">
-                        <h3>Top Categorías / Piezas Rechazadas</h3>
-                        <span id="vp-chart-piezas-pill" class="status-pill">0 piezas</span>
-                    </div>
-                    <div class="admin-chart-canvas-wrap" style="height:245px;"><canvas id="chartVpPiezas"></canvas></div>
-                </div>
-                <div class="admin-chart-card">
-                    <div class="admin-chart-head">
-                        <h3>Motivos de Rechazo</h3>
-                        <span id="vp-chart-motivos-pill" class="status-pill">Distribución</span>
-                    </div>
-                    <div class="admin-chart-canvas-wrap" style="height:245px;"><canvas id="chartVpMotivos"></canvas></div>
-                </div>
-                <div class="admin-chart-card">
-                    <div class="admin-chart-head">
-                        <h3>Faltantes en Refacciones (Sin Existencia)</h3>
-                        <span id="vp-chart-stock-pill" class="status-pill">0 piezas sin stock</span>
-                    </div>
-                    <div class="admin-chart-canvas-wrap" style="height:240px;"><canvas id="chartVpSinStock"></canvas></div>
-                </div>
-                <div class="admin-chart-card">
-                    <div class="admin-chart-head">
-                        <h3>Modelos Hyundai con Más Rechazos</h3>
-                        <span id="vp-chart-modelos-pill" class="status-pill">Clic en una barra para filtrar</span>
-                    </div>
-                    <div class="admin-chart-canvas-wrap" style="height:240px;"><canvas id="chartVpModelos"></canvas></div>
-                </div>
-            </div>
-
-            <!-- Tabla de Detalle -->
+            <!-- Detalle de Órdenes con Venta Perdida (Gráfica dividida por Asesor + switch a Tabla Detalle) -->
             <div class="tarjeta-panel">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-                    <h3 class="panel-subtitulo" style="margin:0;">Detalle de Órdenes con Venta Perdida</h3>
-                    <span id="vp-detalle-count" class="status-pill">0 registros</span>
+                <div class="asesores-card-head" style="margin-bottom:10px;">
+                    <div>
+                        <h3 class="panel-subtitulo" id="vp-detalle-titulo" style="margin:0;">Detalle de Órdenes con Venta Perdida · Por Asesor</h3>
+                        <span id="vp-detalle-count" style="font-size:0.73rem; color:var(--texto-secundario);">0 registros</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <div class="rent-chart-controles" id="vp-det-modos-wrap">
+                            <button type="button" class="btn-pildora pildora-activa" data-vp-det-modo="categoria">Por Categoría</button>
+                            <button type="button" class="btn-pildora" data-vp-det-modo="rezago">Por Antigüedad</button>
+                        </div>
+                        <div class="asesores-view-switch" role="tablist" aria-label="Vista Detalle de Órdenes">
+                            <button type="button" class="asesores-switch-btn activo" data-vp-det-vista="grafica" role="tab" aria-selected="true">Gráfica</button>
+                            <button type="button" class="asesores-switch-btn" data-vp-det-vista="tabla" role="tab" aria-selected="false">Tabla</button>
+                        </div>
+                    </div>
                 </div>
-                <div class="tabla-scroll">
+                <div id="vp-det-vista-grafica" class="admin-chart-canvas-wrap" style="height:265px;">
+                    <canvas id="chartVpDetalleAsesor"></canvas>
+                </div>
+                <div id="vp-det-vista-tabla" class="tabla-scroll oculto" style="max-height:360px;">
                     <table>
                         <thead>
                             <tr>
@@ -1569,16 +1744,18 @@
     <!-- #endregion -->
 
     <!-- #region 4. SCRIPTS MODULARES (CARPETA JS/) -->
-    <script src="JS/main.js"></script>
-    <script src="JS/graficas.js"></script>
-    <script src="JS/rentabilidad.js"></script>
-    <script src="JS/refacciones_taller.js"></script>
-    <script src="JS/refacciones_kpi.js"></script>
-    <script src="JS/asesores_citas.js"></script>
-    <script src="JS/sabana_asesores.js"></script>
-    <script src="JS/ventas_perdidas.js"></script>
-    <script src="JS/auditoria_citas.js"></script>
-    <script src="JS/psfu_seguimiento.js"></script>
+    <script src="JS/main.js" defer></script>
+    <script src="JS/data_hub.js" defer></script>
+    <script src="JS/graficas.js" defer></script>
+    <script src="JS/graficas_asesores.js" defer></script>
+    <script src="JS/rentabilidad.js" defer></script>
+    <script src="JS/refacciones_taller.js" defer></script>
+    <script src="JS/refacciones_kpi.js" defer></script>
+    <script src="JS/asesores_citas.js" defer></script>
+    <script src="JS/sabana_asesores.js" defer></script>
+    <script src="JS/ventas_perdidas.js" defer></script>
+    <script src="JS/auditoria_citas.js" defer></script>
+    <script src="JS/psfu_seguimiento.js" defer></script>
     <!-- #endregion -->
 </body>
 </html>

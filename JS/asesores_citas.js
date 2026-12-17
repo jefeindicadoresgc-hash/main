@@ -4,6 +4,7 @@ window.citasReagendadasArray = [];
 window.citasPerdidasArray = [];
 window.datosAsesoresLive = null;
 window.datosAsesoresGrafica = { labels: [], objetivos: [], ventas: [] };
+window.datosAsesoresDetalleGrafica = { ventas: null, kpiRef: null, servicios: null };
 
 function esMesActualSeleccionado() {
     const hoy = new Date();
@@ -43,12 +44,15 @@ window.construirTablasAsesores = function () {
         });
         window.totalServiciosAsesores = 0;
         window.datosAsesoresGrafica = { labels: [], objetivos: [], ventas: [] };
+        window.datosAsesoresDetalleGrafica = { ventas: null, kpiRef: null, servicios: null };
         if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
+        if (typeof window.dibujarGraficasAsesoresDetalle === 'function') window.dibujarGraficasAsesoresDetalle();
         return;
     }
 
     // Tabla 1: Objetivo de Ventas (con Faltante y Totales)
     const gLabels = [], gObjs = [], gVentas = [];
+    const ventasDetalleAsesores = [];
     let totObjVentas = 0, totVenVentas = 0, totFaltVentas = 0;
 
     let htmlVentas = `<table><thead><tr>
@@ -64,6 +68,7 @@ window.construirTablasAsesores = function () {
         const obj = window.parseNumero(datosC.objetivo);
         const ven = window.parseNumero(datosC.venta);
         const faltante = Math.max(0, obj - ven);
+        const superavit = Math.max(0, ven - obj);
         const alc = obj > 0 ? (ven / obj) * 100 : 0;
         const colorAlc = alc >= 100 ? 'var(--color-ok)' : 'var(--color-error)';
         const colorFalt = faltante === 0 ? 'var(--color-ok)' : 'var(--color-error)';
@@ -75,6 +80,14 @@ window.construirTablasAsesores = function () {
         gLabels.push(asesor);
         gObjs.push(obj);
         gVentas.push(ven);
+        ventasDetalleAsesores.push({
+            nombre: asesor,
+            objetivo: obj,
+            venta: ven,
+            faltante,
+            superavit,
+            alcance: alc
+        });
 
         htmlVentas += `<tr>
             <td style="text-align:left; font-weight:700;">${window.escapeHTML(asesor)}</td>
@@ -86,6 +99,13 @@ window.construirTablasAsesores = function () {
     });
 
     const alcGlobalVentas = totObjVentas > 0 ? (totVenVentas / totObjVentas) * 100 : 0;
+    const ventasDetalleTotales = {
+        objetivo: totObjVentas,
+        venta: totVenVentas,
+        faltante: Math.max(0, totObjVentas - totVenVentas),
+        superavit: Math.max(0, totVenVentas - totObjVentas),
+        alcance: alcGlobalVentas
+    };
     htmlVentas += `<tr class="row-total">
         <td style="text-align:left;">TOTALES</td>
         <td>${window.mxnFormat.format(totObjVentas)}</td>
@@ -106,25 +126,38 @@ window.construirTablasAsesores = function () {
 
     let sumaGranTotal = 0, sumaGranObjetivo = 0, sumaGranDiferencia = 0;
     const sumasAsesoresKPI = {};
+    const kpiConceptosDetalle = [];
     listaAsesores.forEach(a => sumasAsesoresKPI[a] = 0);
 
     for (const [concepto, metaRaw] of Object.entries(kpiConfig)) {
         const meta = window.parseNumero(metaRaw);
         let totalFila = 0;
         let celdasAsesores = "";
+        const porAsesor = {};
 
         listaAsesores.forEach(asesor => {
             const valor = window.parseNumero(kpiData[asesor]?.[concepto]);
             totalFila += valor;
             sumasAsesoresKPI[asesor] += valor;
+            porAsesor[asesor] = valor;
             celdasAsesores += `<td>${valor}</td>`;
         });
 
         const diferencia = totalFila - meta;
+        const alcanceKpi = meta > 0 ? (totalFila / meta) * 100 : null;
         const colorDif = diferencia < 0 ? 'var(--color-error)' : 'var(--color-ok)';
         sumaGranTotal += totalFila;
         sumaGranObjetivo += meta;
         sumaGranDiferencia += diferencia;
+
+        kpiConceptosDetalle.push({
+            concepto,
+            meta,
+            total: totalFila,
+            diferencia,
+            alcance: alcanceKpi,
+            porAsesor
+        });
 
         htmlKPI += `<tr>
             <td style="text-align:left; font-weight:600;">${window.escapeHTML(concepto)}</td>
@@ -194,19 +227,23 @@ window.construirTablasAsesores = function () {
 
     const categoriasServicios = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100 o más"];
     const sumasColumnas = {};
+    const serviciosDetalle = [];
     listaAsesores.forEach(a => sumasColumnas[a] = 0);
     let sumaGlobalServicios = 0;
 
     categoriasServicios.forEach(cat => {
         let totalFila = 0;
         let celdas = "";
+        const porAsesor = {};
         listaAsesores.forEach(asesor => {
             const cant = Math.round(window.parseNumero(servicios[asesor]?.[cat]));
             totalFila += cant;
             sumasColumnas[asesor] += cant;
+            porAsesor[asesor] = cant;
             celdas += `<td>${cant}</td>`;
         });
         sumaGlobalServicios += totalFila;
+        serviciosDetalle.push({ categoria: cat, total: totalFila, porAsesor });
         htmlServ += `<tr>
             <td style="text-align:left; font-weight:600;">${cat}</td>
             ${celdas}
@@ -224,9 +261,36 @@ window.construirTablasAsesores = function () {
     const divServ = document.getElementById('asesores-cantidad-servicios');
     if (divServ) divServ.innerHTML = htmlServ;
 
+    window.datosAsesoresDetalleGrafica = {
+        asesores: [...listaAsesores],
+        ventas: {
+            asesores: ventasDetalleAsesores,
+            totales: ventasDetalleTotales
+        },
+        kpiRef: {
+            asesores: [...listaAsesores],
+            conceptos: kpiConceptosDetalle,
+            totales: {
+                total: sumaGranTotal,
+                meta: sumaGranObjetivo,
+                diferencia: sumaGranDiferencia,
+                alcance: sumaGranObjetivo > 0 ? (sumaGranTotal / sumaGranObjetivo) * 100 : 0,
+                porAsesor: { ...sumasAsesoresKPI }
+            }
+        },
+        servicios: {
+            asesores: [...listaAsesores],
+            categorias: [...categoriasServicios],
+            porCategoria: serviciosDetalle,
+            totalesPorAsesor: { ...sumasColumnas },
+            totalGlobal: sumaGlobalServicios
+        }
+    };
+
     window.totalServiciosAsesores = sumaGlobalServicios;
     if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
     if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
+    if (typeof window.dibujarGraficasAsesoresDetalle === 'function') window.dibujarGraficasAsesoresDetalle();
 };
 // #endregion
 
@@ -237,6 +301,162 @@ window.construirTablasAsesores = function () {
 // #region 3.1 PROCESAMIENTO DE CITAS Y MOTIVOS NO SHOW
 window.datosCitasDiariasGrafica = { dias: [], conteos: [], noShows: [] };
 window.datosSleepingGrafica = { labels: [], conteos: [] };
+window.datosAsesoresRecepcionGrafica = { asesores: [], totales: { servicio: 0, diagnostico: 0, reparacion: 0, sleeping: 0, totalRecibidos: 0 }, sleepingLista: [] };
+
+function normalizarNombreAsesorRecepcion(raw) {
+    const limpio = String(raw || '').replace(/\[.*?\]/g, '').trim();
+    const up = limpio.toUpperCase();
+    if (!up) return 'Sin Asignar';
+    if (up.includes('JARED')) return 'Luis Jared';
+    if (up.includes('EUGENIA')) return 'Eugenia Narcia';
+    return limpio
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+}
+
+function construirMapaCategoriaTallerPorFolio() {
+    const mapa = new Map();
+    const raw = window.datosTallerRaw || {};
+    Object.entries(raw).forEach(([llave, trabajo]) => {
+        if (!trabajo) return;
+        const parts = String(llave).split('_');
+        const folio = String(trabajo.Folio || parts[0] || '').trim().toUpperCase();
+        if (!folio) return;
+        const cat = String(trabajo.categoria || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        let tipo = '';
+        if (cat.includes('mantenimiento')) tipo = 'servicio';
+        else if (cat.includes('diagnostico')) tipo = 'diagnostico';
+        else if (cat.includes('reparacion')) tipo = 'reparacion';
+        if (!tipo) return;
+        // Si un folio tiene mantenimiento y también diagnóstico/reparación, conservar el más específico o mantenimiento
+        if (!mapa.has(folio) || (mapa.get(folio) === 'servicio' && tipo !== 'servicio')) {
+            mapa.set(folio, tipo);
+        }
+    });
+    return mapa;
+}
+
+function clasificarTipoRecepcionCita(cita, mapaTaller) {
+    const folio = String(cita?.Folio || '').trim().toUpperCase();
+    if (folio && mapaTaller && mapaTaller.has(folio)) {
+        return mapaTaller.get(folio);
+    }
+    const txt = `${cita?.Servicio || cita?.servicio || ''} ${cita?.TipoIngreso || ''}`
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+    if (/DIAGN|REVISI|FALLA|RUIDO|TESTIGO|CHECK\s*ENGINE|VIBRA|SCANNER|ESCANER|NO\s+PRENDE|NO\s+ENCIENDE|GARANT/.test(txt)) {
+        return 'diagnostico';
+    }
+    if (/REPARA|BALATA|FRENO|AMORTIG|SUSPEN|CLUTCH|EMBRAG|TRANSMIS|BATERIA|BANDA|HOJALAT|PINTURA|SUSTITUC|CORRECC|PARABRISAS|ALINEACION|BALANCEO|LLANTA|CLIMA|AIRE\s+ACOND/.test(txt)) {
+        return 'reparacion';
+    }
+    return 'servicio';
+}
+
+window.calcularRecepcionYSleepingAsesores = function () {
+    const mes = document.getElementById('select-mes')?.value || '01';
+    const anio = document.getElementById('select-anio')?.value || '2026';
+    const todasCitas = Object.values(window.datosCitasRaw || {}).filter(c => c && c.Fecha);
+
+    let maxDateStr = '';
+    if (todasCitas.length > 0) {
+        maxDateStr = todasCitas
+            .map(c => {
+                const p = String(c.Fecha).split('/');
+                const v = p.length === 3 ? parseInt(`${p[2].trim()}${p[1].trim().padStart(2, '0')}${p[0].trim().padStart(2, '0')}`, 10) : 0;
+                return { o: c.Fecha, v };
+            })
+            .sort((a, b) => b.v - a.v)[0].o;
+    }
+
+    const mapaTaller = construirMapaCategoriaTallerPorFolio();
+    const porAsesor = new Map();
+    const asegurarAsesor = (nombre) => {
+        if (!porAsesor.has(nombre)) {
+            porAsesor.set(nombre, { nombre, servicio: 0, diagnostico: 0, reparacion: 0, sleeping: 0, totalRecibidos: 0 });
+        }
+        return porAsesor.get(nombre);
+    };
+
+    const sleepingLista = [];
+    const hoyMs = Date.now();
+
+    todasCitas.forEach(cita => {
+        const parts = String(cita.Fecha).split('/');
+        if (parts.length < 3) return;
+        const cMes = parts[1].trim().padStart(2, '0');
+        const cAnio = parts[2].trim();
+        if (cMes !== mes || cAnio !== anio) return;
+
+        const asesorNom = normalizarNombreAsesorRecepcion(cita.Asesor || cita.asesor);
+        const asistio = String(cita.asistio || '').toLowerCase().trim();
+        const esNoShow = asistio === 'no' || asistio === 'no show';
+        const esRecibido = !esNoShow && (
+            cita.asistio === true ||
+            asistio === 'sí' || asistio === 'si' ||
+            asistio.startsWith('sí ') || asistio.startsWith('si ') ||
+            asistio.startsWith('asist') || asistio.startsWith('lleg')
+        );
+
+        if (esRecibido) {
+            const st = asegurarAsesor(asesorNom);
+            const tipo = clasificarTipoRecepcionCita(cita, mapaTaller);
+            st[tipo]++;
+            st.totalRecibidos++;
+        }
+
+        if (!cita.oculto && !esNoShow && cita.Fecha !== maxDateStr) {
+            const st = asegurarAsesor(asesorNom);
+            st.sleeping++;
+            const dObj = new Date(parseInt(cAnio, 10), parseInt(cMes, 10) - 1, parseInt(parts[0].trim(), 10));
+            const diasRezago = isNaN(dObj.getTime()) ? 0 : Math.max(1, Math.floor((hoyMs - dObj.getTime()) / 86400000));
+            sleepingLista.push({
+                fecha: cita.Fecha,
+                fechaVal: parseInt(`${cAnio}${cMes}${parts[0].trim().padStart(2, '0')}`, 10) || 0,
+                folio: String(cita.Folio || '-'),
+                asesor: asesorNom,
+                cliente: String(cita.Cliente || cita.cliente || 'Sin cliente'),
+                vehiculo: String(cita.Vehiculo || cita.vehiculo || ''),
+                placas: String(cita.Placas || cita.placas || 'S/P'),
+                servicio: String(cita.Servicio || cita.servicio || '-'),
+                diasRezago
+            });
+        }
+    });
+
+    sleepingLista.sort((a, b) => a.fechaVal - b.fechaVal);
+
+    const listaOrdenada = Array.from(porAsesor.values())
+        .filter(a => a.totalRecibidos > 0 || a.sleeping > 0)
+        .sort((a, b) => {
+            if (a.nombre === 'Sin Asignar') return 1;
+            if (b.nombre === 'Sin Asignar') return -1;
+            return b.totalRecibidos - a.totalRecibidos;
+        });
+
+    const totales = listaOrdenada.reduce((acc, a) => {
+        acc.servicio += a.servicio;
+        acc.diagnostico += a.diagnostico;
+        acc.reparacion += a.reparacion;
+        acc.sleeping += a.sleeping;
+        acc.totalRecibidos += a.totalRecibidos;
+        return acc;
+    }, { servicio: 0, diagnostico: 0, reparacion: 0, sleeping: 0, totalRecibidos: 0 });
+
+    window.datosAsesoresRecepcionGrafica = {
+        asesores: listaOrdenada,
+        totales,
+        sleepingLista
+    };
+
+    if (typeof window.dibujarGraficaAsesoresRecepcion === 'function') {
+        window.dibujarGraficaAsesoresRecepcion();
+    }
+};
 
 window.procesarDatosCitas = function () {
     const mes = document.getElementById('select-mes')?.value || '01';
@@ -375,6 +595,7 @@ window.procesarDatosCitas = function () {
     if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
     if (typeof window.dibujarGraficaNoShowDiarios === 'function') window.dibujarGraficaNoShowDiarios();
     if (typeof window.dibujarGraficaSleepingDiarios === 'function') window.dibujarGraficaSleepingDiarios();
+    if (typeof window.calcularRecepcionYSleepingAsesores === 'function') window.calcularRecepcionYSleepingAsesores();
     if (typeof window.renderizarPrepiking === 'function') window.renderizarPrepiking();
 };
 // #endregion
@@ -465,32 +686,34 @@ document.addEventListener("DOMContentLoaded", () => {
     if (elMes) elMes.addEventListener('change', window.procesarDatosCitas);
     if (elAnio) elAnio.addEventListener('change', window.procesarDatosCitas);
 
-    if (window.appPython) {
-        window.appPython.database().ref('citas_diarias').on('value', snap => {
-            window.datosCitasRaw = snap.val() || {};
+    if (window.DataHub) {
+        window.DataHub.subscribe('citas_diarias', (val) => {
+            window.datosCitasRaw = val || {};
             window.procesarDatosCitas();
             if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
-        }, (err) => console.error("Error leyendo citas_diarias:", err));
-    }
+        });
 
-    if (window.dbFirestore) {
-        window.dbFirestore.collection('comisiones_app').onSnapshot((snapshot) => {
-            if (snapshot.empty) return;
-            const live = { caratula: {}, kpi_config: {}, kpi_data: {}, servicios: {}, historial: {} };
-            snapshot.forEach(doc => {
-                if (doc.id === 'datos_caratula') live.caratula = doc.data().datos || {};
-                if (doc.id === 'kpi_config') live.kpi_config = doc.data().datos || {};
-                if (doc.id === 'kpi_data') live.kpi_data = doc.data().datos || {};
-                if (doc.id === 'servicios_data') live.servicios = doc.data().datos || {};
-                if (doc.id === 'historial_auditorias') live.historial = doc.data().datos || {};
-            });
+        window.DataHub.subscribe('kpi_taller', (val) => {
+            window.datosTallerRaw = val || {};
+            if (typeof window.calcularRecepcionYSleepingAsesores === 'function') window.calcularRecepcionYSleepingAsesores();
+        });
+
+        window.DataHub.subscribe('comisiones_app', ({ docs, empty }) => {
+            if (empty || !docs) return;
+            const live = {
+                caratula: docs.datos_caratula || {},
+                kpi_config: docs.kpi_config || {},
+                kpi_data: docs.kpi_data || {},
+                servicios: docs.servicios_data || {},
+                historial: docs.historial_auditorias || {}
+            };
             window.datosAsesoresLive = live;
 
             if (esMesActualSeleccionado()) {
                 window.datosAsesores = live;
                 window.construirTablasAsesores();
             }
-        }, (error) => console.error("Error al leer Firestore Asesores:", error));
+        });
     }
 
     const conf = window.safeJSONParse(localStorage.getItem('spiderRetencionConfig'), null);

@@ -928,39 +928,35 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    if (window.appPython) {
-        const rtdb = window.appPython.database();
-        rtdb.ref('kpi_taller').on('value', snap => {
-            window.datosTallerRaw = snap.val() || {};
-            window.procesarDatosTaller();
-        }, (err) => console.error("Error leyendo kpi_taller:", err));
+    let timerTallerSync = null;
+    const programarProcesarTaller = () => {
+        if (timerTallerSync) clearTimeout(timerTallerSync);
+        timerTallerSync = setTimeout(() => window.procesarDatosTaller(), 45);
+    };
 
-        rtdb.ref('ordenes_facturadas_detalle').on('value', snap => {
-            rawOrdenesTaller = snap.val() || {};
-            window.procesarDatosTaller();
-        }, (err) => console.error("Error leyendo ordenes_facturadas_detalle para Taller:", err));
-
-        rtdb.ref('historial_completado').on('value', snap => {
-            rawHistorialTaller = snap.val() || {};
-            window.procesarDatosTaller();
-        }, (err) => console.error("Error leyendo historial_completado para Taller:", err));
-
-        rtdb.ref('citas_diarias').on('value', snap => {
-            rawCitasLiveTaller = snap.val() || {};
-            window.procesarDatosTaller();
-        }, (err) => console.error("Error leyendo citas_diarias para Taller:", err));
-    }
-
-    if (window.dbFirestore) {
-        window.dbFirestore.collection('comisiones_app').onSnapshot((snapshot) => {
+    if (window.DataHub) {
+        window.DataHub.subscribe('kpi_taller', (val) => {
+            window.datosTallerRaw = val || {};
+            programarProcesarTaller();
+        });
+        window.DataHub.subscribe('ordenes_facturadas_detalle', (val) => {
+            rawOrdenesTaller = val || {};
+            programarProcesarTaller();
+        });
+        window.DataHub.subscribe('historial_completado', (val) => {
+            rawHistorialTaller = val || {};
+            programarProcesarTaller();
+        });
+        window.DataHub.subscribe('citas_diarias', (val) => {
+            rawCitasLiveTaller = val || {};
+            programarProcesarTaller();
+        });
+        window.DataHub.subscribe('comisiones_app', ({ docs }) => {
+            if (!docs) return;
             const mapa = new Map();
-            const snaps = [];
-            let costosAcum = null;
-            snapshot.forEach(doc => {
-                const d = doc.data()?.datos;
-                if (doc.id === 'costos_mo_facturas' && d && typeof d === 'object') costosAcum = d;
-                else if (doc.id.startsWith('snap_crudo_') && Array.isArray(d)) snaps.push(d);
-            });
+            const costosAcum = (docs.costos_mo_facturas && typeof docs.costos_mo_facturas === 'object')
+                ? docs.costos_mo_facturas
+                : null;
             if (costosAcum) {
                 Object.entries(costosAcum).forEach(([k, v]) => {
                     if (!v || typeof v !== 'object') return;
@@ -971,10 +967,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     mapa.set(kf, { mto, rep, total: window.parseNumero(v.costo_total_mo) || (mto + rep), desc: v.descripcion_mto || '' });
                 });
             }
-            snaps.forEach(filas => extraerCostosMoDeSnapTaller(mapa, filas));
+            Object.entries(docs).forEach(([id, d]) => {
+                if (id.startsWith('snap_crudo_') && Array.isArray(d)) {
+                    extraerCostosMoDeSnapTaller(mapa, d);
+                }
+            });
             costosMoTallerMap = mapa;
-            window.procesarDatosTaller();
-        }, (err) => console.error("Error leyendo comisiones_app para Taller:", err));
+            programarProcesarTaller();
+        });
     }
 
     setTimeout(refrescarPeriodo, 400);
