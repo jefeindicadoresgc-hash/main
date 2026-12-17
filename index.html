@@ -15,6 +15,7 @@
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- #endregion -->
 </head>
 <body>
@@ -509,34 +510,215 @@
         </section>
         <!-- #endregion -->
 
-        <!-- #region 2.5 VISTA 4: ASESORES Y COMISIONES -->
+        <!-- #region 2.5 VISTA 4: ASESORES, COMISIONES Y SÁBANA INTEGRADA -->
         <section id="vista-asesores" class="oculto">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-                <span id="asesores-fecha-act" class="status-pill">ÚLTIMA SINCRONIZACIÓN: BUSCANDO...</span>
-                <button type="button" class="btn-pildora" onclick="window.open('https://sabanaasesores-kxrimsr234gn62ruhnagks.streamlit.app/', '_blank')">Abrir Sábana de Asesores ⭧</button>
+            <div class="tarjeta-panel" style="margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;" id="sabana-subtabs">
+                        <button type="button" class="btn-pildora pildora-activa" data-sab-tab="resumen">Resumen Ejecutivo</button>
+                        <button type="button" class="btn-pildora" data-sab-tab="analisis">Análisis Excel (Sábana)</button>
+                        <button type="button" class="btn-pildora" data-sab-tab="config">Configuración</button>
+                        <button type="button" class="btn-pildora" data-sab-tab="caratula">Carátula PDF</button>
+                        <button type="button" class="btn-pildora" data-sab-tab="qa">QA y Eficiencia</button>
+                    </div>
+                    <span id="asesores-fecha-act" class="status-pill">ÚLTIMA SINCRONIZACIÓN: BUSCANDO...</span>
+                </div>
             </div>
 
-            <div class="asesores-content-container">
-                <div class="asesores-grid-top">
-                    <div class="tarjeta-panel">
-                        <h3 class="panel-subtitulo">Objetivo de Ventas</h3>
-                        <div id="asesores-ventas-objetivos" class="tabla-scroll"></div>
+            <!-- SUB-TAB 1: RESUMEN EJECUTIVO (TABLAS ORIGINALES) -->
+            <div id="sab-panel-resumen">
+                <div class="asesores-content-container">
+                    <div class="asesores-grid-top">
+                        <div class="tarjeta-panel">
+                            <h3 class="panel-subtitulo">Objetivo de Ventas</h3>
+                            <div id="asesores-ventas-objetivos" class="tabla-scroll"></div>
+                        </div>
+                        <div class="tarjeta-panel">
+                            <h3 class="panel-subtitulo">Desglose de Comisiones</h3>
+                            <div id="asesores-pagos-totales" class="tabla-scroll"></div>
+                        </div>
                     </div>
-                    <div class="tarjeta-panel">
-                        <h3 class="panel-subtitulo">Desglose de Comisiones</h3>
-                        <div id="asesores-pagos-totales" class="tabla-scroll"></div>
+
+                    <div class="asesores-stack-full">
+                        <div class="tarjeta-panel">
+                            <h3 class="panel-subtitulo">Objetivos y KPIs (Refacciones)</h3>
+                            <div id="asesores-kpi-refacciones" class="tabla-scroll"></div>
+                        </div>
+                        <div class="tarjeta-panel">
+                            <h3 class="panel-subtitulo">Cantidad de Servicios</h3>
+                            <div id="asesores-cantidad-servicios" class="tabla-scroll"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-TAB 2: ANÁLISIS EXCEL (SÁBANA DE ASESORES) -->
+            <div id="sab-panel-analisis" class="oculto">
+                <div class="tarjeta-panel" style="margin-bottom:14px;">
+                    <h3 class="panel-subtitulo">Últimos Registros Guardados en la Nube</h3>
+                    <div id="sab-historial-list" style="display:flex; flex-direction:column; gap:8px;">
+                        <span style="font-size:0.82rem; color:var(--texto-secundario);">Cargando historial...</span>
                     </div>
                 </div>
 
-                <div class="asesores-stack-full">
-                    <div class="tarjeta-panel">
-                        <h3 class="panel-subtitulo">Objetivos y KPIs (Refacciones)</h3>
-                        <div id="asesores-kpi-refacciones" class="tabla-scroll"></div>
+                <div class="tarjeta-panel" style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div>
+                            <h3 class="panel-subtitulo" style="margin:0;">Cargar Reporte Excel por Asesor (.xls / .xlsx)</h3>
+                            <div id="sab-archivo-estado" style="font-size:0.78rem; color:var(--texto-secundario); margin-top:3px;">Sube un archivo para auditar conceptos autorizados, KPIs, Servicios y Costos MO.</div>
+                        </div>
+                        <label class="btn-oscuro" style="cursor:pointer;" for="sab-excel-input">📄 Seleccionar Excel de Asesor</label>
+                        <input type="file" id="sab-excel-input" accept=".xls,.xlsx" style="display:none;">
                     </div>
-                    <div class="tarjeta-panel">
-                        <h3 class="panel-subtitulo">Cantidad de Servicios</h3>
-                        <div id="asesores-cantidad-servicios" class="tabla-scroll"></div>
+                </div>
+
+                <div id="sab-auditoria-wrap" class="oculto">
+                    <div class="admin-grid-4" style="margin-bottom:14px;">
+                        <div class="admin-kpi-box">
+                            <div class="admin-kpi-lbl">Asesor Auditado</div>
+                            <div class="admin-kpi-val" id="sab-aud-asesor" style="font-size:1.1rem;">—</div>
+                            <div class="admin-kpi-sub" id="sab-aud-archivo">—</div>
+                        </div>
+                        <div class="admin-kpi-box">
+                            <div class="admin-kpi-lbl">Venta Autorizada</div>
+                            <div class="admin-kpi-val" id="sab-aud-venta">$0.00</div>
+                            <div class="admin-kpi-sub" id="sab-aud-obj">Objetivo: $0.00</div>
+                        </div>
+                        <div class="admin-kpi-box">
+                            <div class="admin-kpi-lbl">Utilidad Autorizada</div>
+                            <div class="admin-kpi-val" id="sab-aud-utilidad">$0.00</div>
+                            <div class="admin-kpi-sub" id="sab-aud-marcados">0 conceptos marcados</div>
+                        </div>
+                        <div class="admin-kpi-box">
+                            <div class="admin-kpi-lbl">Total a Pagar (20%)</div>
+                            <div class="admin-kpi-val" id="sab-aud-comision" style="color:var(--color-ok);">$0.00</div>
+                            <div class="admin-kpi-sub">Comisión autorizada</div>
+                        </div>
                     </div>
+
+                    <div class="tarjeta-panel" style="margin-bottom:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                                <input type="text" id="sab-buscar-concepto" class="admin-input" placeholder="Buscar concepto..." style="width:220px;">
+                                <button type="button" id="sab-btn-marcar-todos" class="btn-pildora">✔ Marcar todos</button>
+                                <button type="button" id="sab-btn-desmarcar-todos" class="btn-pildora">✕ Desmarcar todos</button>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <button type="button" id="sab-btn-memorizar" class="btn-pildora">💾 Memorizar Selección y KPIs</button>
+                                <button type="button" id="sab-btn-caratula" class="btn-oscuro">➕ Añadir / Actualizar Carátula</button>
+                                <button type="button" id="sab-btn-depurado" class="btn-pildora">📥 Descargar Depurado</button>
+                            </div>
+                        </div>
+                        <div class="tabla-scroll" style="max-height:460px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>✔ Pagar</th>
+                                        <th>Clasificación</th>
+                                        <th style="text-align:left;">Descripción</th>
+                                        <th>Líneas</th>
+                                        <th>Cantidad</th>
+                                        <th>Precio Total</th>
+                                        <th>Costo Total</th>
+                                        <th>Utilidad</th>
+                                        <th>Comisión 20%</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sab-tbody-conceptos"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-TAB 3: CONFIGURACIÓN (ASESORES, KPIS Y PENALIZACIONES) -->
+            <div id="sab-panel-config" class="oculto">
+                <div class="tarjeta-panel" style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <h3 class="panel-subtitulo" style="margin:0;">Administración de Asesores y Objetivos (Comisiones)</h3>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" id="sab-btn-add-asesor" class="btn-pildora">+ Agregar fila</button>
+                            <button type="button" id="sab-btn-save-asesores" class="btn-oscuro">Guardar Asesores</button>
+                        </div>
+                    </div>
+                    <div class="tabla-scroll">
+                        <table>
+                            <thead><tr><th>Clave Excel</th><th style="text-align:left;">Nombre Completo</th><th>Objetivo Mensual ($)</th><th>Quitar</th></tr></thead>
+                            <tbody id="sab-tbody-cfg-asesores"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="tarjeta-panel" style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <h3 class="panel-subtitulo" style="margin:0;">Configuración de KPIs (Refacciones)</h3>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" id="sab-btn-add-kpi" class="btn-pildora">+ Agregar concepto</button>
+                            <button type="button" id="sab-btn-save-kpis" class="btn-oscuro">Guardar KPIs</button>
+                        </div>
+                    </div>
+                    <div class="tabla-scroll">
+                        <table>
+                            <thead><tr><th style="text-align:left;">Concepto (Ej. 5W30, KIT AFINACION)</th><th>Objetivo Mensual (Cant.)</th><th>Quitar</th></tr></thead>
+                            <tbody id="sab-tbody-cfg-kpis"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="tarjeta-panel">
+                    <h3 class="panel-subtitulo">Facturas Penalizadas (Global)</h3>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+                        <input type="text" id="sab-input-penalizacion" class="admin-input" maxlength="5" placeholder="Últimos 5 dígitos de factura" style="width:230px;">
+                        <button type="button" id="sab-btn-add-penalizacion" class="btn-oscuro">Penalizar Factura</button>
+                    </div>
+                    <div id="sab-lista-penalizaciones" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+                </div>
+            </div>
+
+            <!-- SUB-TAB 4: CARÁTULA PDF -->
+            <div id="sab-panel-caratula" class="oculto">
+                <div class="tarjeta-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <h3 class="panel-subtitulo" style="margin:0;">Carátula Mensual de Comisiones</h3>
+                            <select id="sab-pdf-mes" class="admin-select" aria-label="Mes PDF">
+                                <option value="Enero">Enero</option><option value="Febrero">Febrero</option><option value="Marzo">Marzo</option>
+                                <option value="Abril">Abril</option><option value="Mayo">Mayo</option><option value="Junio">Junio</option>
+                                <option value="Julio">Julio</option><option value="Agosto">Agosto</option><option value="Septiembre">Septiembre</option>
+                                <option value="Octubre">Octubre</option><option value="Noviembre">Noviembre</option><option value="Diciembre">Diciembre</option>
+                            </select>
+                            <input type="number" id="sab-pdf-anio" class="admin-input" min="2024" max="2050" style="width:95px;">
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="sab-btn-descargar-pdf" class="btn-oscuro">📥 Descargar Carátula PDF</button>
+                            <button type="button" id="sab-btn-vaciar-caratula" class="btn-pildora" style="color:var(--color-error);">🗑️ Vaciar Carátula</button>
+                        </div>
+                    </div>
+                    <div id="sab-caratula-preview" class="tabla-scroll"></div>
+                </div>
+            </div>
+
+            <!-- SUB-TAB 5: QA DE SERVICIOS Y EFICIENCIA DEL ASESOR -->
+            <div id="sab-panel-qa" class="oculto">
+                <div class="tarjeta-panel" style="margin-bottom:14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                        <h3 class="panel-subtitulo" style="margin:0;">Eficiencia del Asesor (Wurth · Aceite Sintético · Paquete Oro)</h3>
+                        <button type="button" id="sab-btn-reiniciar-kpis" class="btn-pildora" style="color:var(--color-error);">🗑️ Reiniciar KPIs Mensuales</button>
+                    </div>
+                    <div id="sab-eficiencia-container" class="tabla-scroll"></div>
+                </div>
+
+                <div class="tarjeta-panel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                        <div>
+                            <h3 class="panel-subtitulo" style="margin:0;">Control de Calidad: Conteo de Servicios de Mantenimiento</h3>
+                            <span style="font-size:0.74rem; color:var(--texto-secundario);">Audita cada factura de MO de Mantenimiento y la categoría de kilometraje asignada</span>
+                        </div>
+                        <select id="sab-qa-asesor" class="admin-select" aria-label="Asesor QA">
+                            <option value="">Selecciona asesor...</option>
+                        </select>
+                    </div>
+                    <div id="sab-qa-container" class="tabla-scroll" style="max-height:380px;"></div>
                 </div>
             </div>
         </section>
@@ -880,29 +1062,102 @@
         </section>
         <!-- #endregion -->
 
-        <!-- #region 2.7 VISTA 6: TALLER -->
+        <!-- #region 2.7 VISTA 6: TALLER Y PRODUCTIVIDAD -->
         <section id="vista-taller" class="oculto">
-            <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap;">
-                <label for="taller-fecha-desde" style="font-size:0.78rem; font-weight:700; text-transform:uppercase;">Desde:</label>
-                <input type="date" id="taller-fecha-desde" class="admin-input">
-                <label for="taller-fecha-hasta" style="font-size:0.78rem; font-weight:700; text-transform:uppercase;">Hasta:</label>
-                <input type="date" id="taller-fecha-hasta" class="admin-input">
+            <div class="tarjeta-panel" style="margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <label for="taller-fecha-desde" style="font-size:0.75rem; font-weight:700; text-transform:uppercase;">Desde:</label>
+                        <input type="date" id="taller-fecha-desde" class="admin-input">
+                        <label for="taller-fecha-hasta" style="font-size:0.75rem; font-weight:700; text-transform:uppercase;">Hasta:</label>
+                        <input type="date" id="taller-fecha-hasta" class="admin-input">
+                        <button type="button" id="btnTallerCorteActual" class="btn-pildora">Corte actual (Vie–Jue)</button>
+                        <button type="button" id="btnTallerCorteAnterior" class="btn-pildora">Corte anterior</button>
+                        <button type="button" id="btnTallerMesCompleto" class="btn-pildora pildora-activa">Mes</button>
+                    </div>
+                    <span id="taller-corte-pago-pill" class="status-pill">Rango mensual activo</span>
+                </div>
             </div>
 
             <div class="admin-grid-4">
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Mantenimiento</div><div class="admin-kpi-val" id="mix-mant">0</div></div>
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Reparación</div><div class="admin-kpi-val" id="mix-rep">0</div></div>
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Diagnóstico</div><div class="admin-kpi-val" id="mix-diag">0</div></div>
+                <div class="admin-kpi-box">
+                    <div class="admin-kpi-lbl">Total Trabajos</div>
+                    <div class="admin-kpi-val" id="mix-total">0</div>
+                    <div class="admin-kpi-sub" id="taller-vivo-sub">En bahía hoy: 0 · Espera: 0</div>
+                </div>
+                <div class="admin-kpi-box">
+                    <div class="admin-kpi-lbl">Mantenimiento</div>
+                    <div class="admin-kpi-val" id="mix-mant" style="color:var(--color-ok);">0</div>
+                    <div class="admin-kpi-sub" id="mix-mant-pct">0% del mix</div>
+                </div>
+                <div class="admin-kpi-box">
+                    <div class="admin-kpi-lbl">Reparación / Diagnóstico</div>
+                    <div class="admin-kpi-val"><span id="mix-rep">0</span> / <span id="mix-diag">0</span></div>
+                    <div class="admin-kpi-sub" id="taller-tiempo-prom">Tiempo prom.: --</div>
+                </div>
+                <div class="admin-kpi-box">
+                    <div class="admin-kpi-lbl">Destajo Est. (Mant. Fact.)</div>
+                    <div class="admin-kpi-val" id="taller-destajo-total" style="color:var(--color-ok);">$0.00</div>
+                    <div class="admin-kpi-sub" id="taller-destajo-sub">0 facturados · 0 con adicional</div>
+                </div>
             </div>
 
-            <div class="tarjeta-panel">
-                <h3 class="panel-subtitulo">Rendimiento Técnico</h3>
+            <div class="tarjeta-panel" style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+                    <h3 class="panel-subtitulo" style="margin:0;">Productividad y Destajo por Técnico</h3>
+                    <span class="status-pill" id="taller-sync-sabana-pill">Sincronizando facturación y Sábana...</span>
+                </div>
                 <div id="taller-tecnicos-container" class="tabla-scroll"></div>
             </div>
 
-            <div class="tarjeta-panel" style="margin-top:16px;">
-                <h3 class="panel-subtitulo">Tiempo Perdido o Permisos</h3>
-                <div class="proximamente-box">Módulo próximamente disponible</div>
+            <!-- ANÁLISIS DETALLADO DE TIEMPOS (POR TÉCNICO, POR SERVICIO/MANTENIMIENTO Y POR CARRO) -->
+            <div class="tarjeta-panel" style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                    <div>
+                        <h3 class="panel-subtitulo" style="margin:0;">Análisis Detallado de Tiempos por Técnico</h3>
+                        <span style="font-size:0.74rem; color:var(--texto-secundario);">Cuánto tarda cada técnico por tipo de trabajo, por servicio de mantenimiento (10k–100k+) y por modelo de vehículo</span>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;" id="taller-tiempos-tabs">
+                        <button type="button" class="btn-pildora pildora-activa" data-tt-tab="tecnico">Por Técnico y Categoría</button>
+                        <button type="button" class="btn-pildora" data-tt-tab="servicio">Por Servicio / Mant. (10k–100k+)</button>
+                        <button type="button" class="btn-pildora" data-tt-tab="modelo">Por Carro / Modelo</button>
+                    </div>
+                </div>
+
+                <div id="taller-tt-panel-tecnico" class="tabla-scroll"></div>
+                <div id="taller-tt-panel-servicio" class="tabla-scroll oculto"></div>
+                <div id="taller-tt-panel-modelo" class="oculto">
+                    <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+                        <label style="font-size:0.76rem; font-weight:600; color:var(--texto-secundario); display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+                            <input type="checkbox" id="taller-modelo-solo-mant" checked>
+                            Mostrar solo Mantenimientos por modelo
+                        </label>
+                    </div>
+                    <div id="taller-tt-modelo-table" class="tabla-scroll"></div>
+                </div>
+            </div>
+
+            <div class="tarjeta-panel">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+                    <div>
+                        <h3 class="panel-subtitulo" style="margin:0;">Resumen Detallado de Trabajos</h3>
+                        <span style="font-size:0.74rem; color:var(--texto-secundario);">Cruza automáticamente kpi_taller + Órdenes Facturadas + Sábana de Asesores</span>
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <select id="taller-filtro-tec" class="admin-select" aria-label="Filtrar por técnico">
+                            <option value="ALL">Todos los técnicos</option>
+                        </select>
+                        <select id="taller-filtro-cat" class="admin-select" aria-label="Filtrar por categoría">
+                            <option value="ALL">Todas las categorías</option>
+                            <option value="MANT">Solo Mantenimiento</option>
+                            <option value="FACT">Solo Mant. Facturados</option>
+                            <option value="REP">Reparación</option>
+                            <option value="DIAG">Diagnóstico</option>
+                        </select>
+                        <input type="text" id="taller-buscar" class="admin-input" placeholder="Buscar placa, folio, orden, cliente..." style="width:230px;">
+                    </div>
+                </div>
+                <div id="taller-detalle-container" class="tabla-scroll" style="max-height:420px;"></div>
             </div>
         </section>
         <!-- #endregion -->
@@ -1320,6 +1575,7 @@
     <script src="JS/refacciones_taller.js"></script>
     <script src="JS/refacciones_kpi.js"></script>
     <script src="JS/asesores_citas.js"></script>
+    <script src="JS/sabana_asesores.js"></script>
     <script src="JS/ventas_perdidas.js"></script>
     <script src="JS/auditoria_citas.js"></script>
     <script src="JS/psfu_seguimiento.js"></script>

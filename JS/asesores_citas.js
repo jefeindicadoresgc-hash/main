@@ -36,6 +36,12 @@ window.construirTablasAsesores = function () {
     if (labelFecha) labelFecha.innerText = "ÚLTIMA SINCRONIZACIÓN: " + ultimaFecha;
 
     if (listaAsesores.length === 0) {
+        const vacioHtml = `<div style="padding:16px; text-align:center; color:var(--texto-secundario); font-size:0.82rem;">Sin datos registrados en la nube.</div>`;
+        ['asesores-ventas-objetivos', 'asesores-pagos-totales', 'asesores-kpi-refacciones', 'asesores-cantidad-servicios'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = vacioHtml;
+        });
+        window.totalServiciosAsesores = 0;
         window.datosAsesoresGrafica = { labels: [], objetivos: [], ventas: [] };
         if (typeof window.actualizarGraficas === 'function') window.actualizarGraficas();
         return;
