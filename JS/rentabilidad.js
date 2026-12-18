@@ -206,6 +206,9 @@ window.extraerDatosDeResumen = function (rows) {
     window.datosRentabilidad.totalGlobal = totalVentasC_IVA;
     window.registrarCorteDiarioRentabilidad();
     window.calcularRentabilidad();
+    if (typeof window.sincronizarSiniestrosWilliamsLive === 'function') {
+        window.sincronizarSiniestrosWilliamsLive('excel_ventas');
+    }
     window.mostrarToast("Reporte de ventas procesado y corte del día registrado.");
 };
 // #endregion
@@ -329,6 +332,9 @@ window.extraerOrdenesFacturadasDesdeRows = function (jsonRows, mostrarAviso = tr
     window.objOrdenesFacturadas = conteo;
     const totalDetalle = window.guardarDetalleOrdenesFacturadasFirebase(jsonRows);
     window.calcularRentabilidad();
+    if (typeof window.sincronizarSiniestrosWilliamsLive === 'function') {
+        window.sincronizarSiniestrosWilliamsLive('excel_ordenes');
+    }
 
     if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
     if (mostrarAviso) {
@@ -577,7 +583,95 @@ window.actualizarObjFila = function (el) {
     const anio = document.getElementById('select-anio')?.value || '2026';
     localStorage.setItem(`objFila_${anio}_${mes}`, JSON.stringify(window.objFilaMemoria));
     window.calcularRentabilidad();
+    if (String(seccion || '').toUpperCase().includes('ASEGURADORA') && typeof window.sincronizarSiniestrosWilliamsLive === 'function') {
+        window.sincronizarSiniestrosWilliamsLive('objetivo');
+    }
 };
+
+// #region 3.5 SINCRONIZACIÓN EN VIVO DE SINIESTROS (ASEGURADORAS) PARA WILLIAMS (PREPIKING)
+const NOMBRES_MESES_SINIESTROS = {
+    '01': 'Enero', '02': 'Febrero', '03': 'Marzo', '04': 'Abril',
+    '05': 'Mayo', '06': 'Junio', '07': 'Julio', '08': 'Agosto',
+    '09': 'Septiembre', '10': 'Octubre', '11': 'Noviembre', '12': 'Diciembre'
+};
+let timerSyncSiniestros = null;
+
+window.sincronizarSiniestrosWilliamsLive = function (origen = 'main') {
+    if (!window.database) return;
+
+    const ejecutar = () => {
+        const selectMes = document.getElementById('select-mes');
+        const mes = String(selectMes?.value || String(new Date().getMonth() + 1).padStart(2, '0')).padStart(2, '0');
+        const anio = String(document.getElementById('select-anio')?.value || new Date().getFullYear());
+        const claveMes = `${anio}_${mes}`;
+
+        const items = Array.isArray(window.datosRentabilidad?.items) ? window.datosRentabilidad.items : [];
+        const itemAseg = items.find(it => String(it?.nombre || '').toUpperCase().includes('ASEGURADORA'));
+        if (!itemAseg && origen !== 'guardar_mes') return;
+
+        const ventaBruta = window.parseNumero(itemAseg?.ventaBruta);
+        const costo = window.parseNumero(itemAseg?.costo);
+        const ventaSinIva = ventaBruta / 1.16;
+        const utilidad = itemAseg && itemAseg.utilidad !== undefined
+            ? window.parseNumero(itemAseg.utilidad)
+            : (ventaSinIva - costo);
+        const objetivo = window.parseNumero(window.objFilaMemoria?.['Aseguradoras']);
+        const ordenesFacturadas = Math.round(window.parseNumero(window.objOrdenesFacturadas?.['Aseguradoras']));
+
+        if (ventaBruta === 0 && costo === 0 && objetivo === 0 && ordenesFacturadas === 0 && origen !== 'guardar_mes') {
+            return;
+        }
+
+        const alcance = objetivo > 0 ? (ventaSinIva / objetivo) * 100 : 0;
+        const comisionPct = 5;
+        const comisionEstimada = Math.max(0, utilidad * (comisionPct / 100));
+        const mesNombre = NOMBRES_MESES_SINIESTROS[mes] || mes;
+        const actualizado_en = new Date().toLocaleString('es-MX', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+
+        const payload = {
+            claveMes,
+            mes,
+            anio,
+            mesNombre,
+            ventaBruta: Number(ventaBruta.toFixed(2)),
+            ventaSinIva: Number(ventaSinIva.toFixed(2)),
+            costo: Number(costo.toFixed(2)),
+            utilidad: Number(utilidad.toFixed(2)),
+            objetivo: Number(objetivo.toFixed(2)),
+            alcance: Number(alcance.toFixed(2)),
+            ordenesFacturadas,
+            comisionPct,
+            comisionEstimada: Number(comisionEstimada.toFixed(2)),
+            actualizado_en,
+            ts: Date.now(),
+            origen
+        };
+
+        const hoy = new Date();
+        const esMesEnCurso = (mes === String(hoy.getMonth() + 1).padStart(2, '0') && anio === String(hoy.getFullYear()));
+        const actualizarActual = esMesEnCurso || ['excel_ventas', 'excel_ordenes', 'objetivo', 'guardar_mes'].includes(origen);
+
+        const updates = {};
+        updates[`rentabilidad_siniestros/meses/${claveMes}`] = payload;
+        if (actualizarActual) {
+            updates['rentabilidad_siniestros/actual'] = payload;
+        }
+
+        window.database.ref().update(updates).catch(err => {
+            console.error('Error sincronizando rentabilidad_siniestros:', err);
+        });
+    };
+
+    clearTimeout(timerSyncSiniestros);
+    timerSyncSiniestros = setTimeout(ejecutar, 220);
+};
+// #endregion
 
 window.actualizarAnioPasado = function (el) {
     const seccion = el.getAttribute('data-seccion');

@@ -217,6 +217,9 @@ window.subirSnapshotMes = function () {
 
     window.dbFirestore.collection('historico_mensual').doc(clave).set(snapshotCompleto)
         .then(() => {
+            if (typeof window.sincronizarSiniestrosWilliamsLive === 'function') {
+                window.sincronizarSiniestrosWilliamsLive('guardar_mes');
+            }
             window.mostrarToast(`Mes ${mes}/${anio} guardado en la nube.`);
             const lbl = document.getElementById('rentabilidad-fecha-act');
             if (lbl) lbl.innerText = "ÚLT. ACT: " + fechaGuardado;
@@ -306,6 +309,9 @@ window.cargarSnapshotMes = function (silent = false) {
 
             if (typeof window.calcularRentabilidad === 'function') window.calcularRentabilidad();
             if (typeof window.calcularRetencion === 'function') window.calcularRetencion();
+            if (esMesEnCurso && doc.exists && Array.isArray(window.datosRentabilidad?.items) && window.datosRentabilidad.items.length > 0 && typeof window.sincronizarSiniestrosWilliamsLive === 'function') {
+                window.sincronizarSiniestrosWilliamsLive('carga_mes_actual');
+            }
         })
         .catch((error) => {
             console.error("Error al cargar snapshot:", error);
