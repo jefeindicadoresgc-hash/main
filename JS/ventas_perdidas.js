@@ -484,7 +484,7 @@ window.datosHistorialVpRaw = {};
                     { label: 'Recuperada', data: filasAse.map(a => a.recuperadas), backgroundColor: '#16a34a', borderRadius: 4, maxBarThickness: 46, stack: 'vp' },
                     { label: 'En seguimiento', data: filasAse.map(a => a.enSeguimiento), backgroundColor: '#3b82f6', borderRadius: 4, maxBarThickness: 46, stack: 'vp' },
                     { label: 'Sin contacto', data: filasAse.map(a => a.sinContacto), backgroundColor: '#e05246', borderRadius: 4, maxBarThickness: 46, stack: 'vp' },
-                    { label: 'Perdida def.', data: filasAse.map(a => a.perdidaDef), backgroundColor: '#94a3b8', borderRadius: 4, maxBarThickness: 46, stack: 'vp' }
+                    { label: 'Perdida definitiva', data: filasAse.map(a => a.perdidaDef), backgroundColor: '#94a3b8', borderRadius: 4, maxBarThickness: 46, stack: 'vp' }
                 ] : [{ label: 'VP', data: [0], backgroundColor: '#ece8dc' }]
             },
             options: {
@@ -503,7 +503,7 @@ window.datosHistorialVpRaw = {};
                                 const a = filasAse[items[0]?.dataIndex];
                                 if (!a || !a.ordenesVP) return [];
                                 const pCont = Math.round((a.contactadas / a.ordenesVP) * 100);
-                                return [`Contacto: ${pCont}% · Incidencia: ${a.recibidos > 0 ? ((a.ordenesVP / a.recibidos) * 100).toFixed(1) : '0.0'}%`];
+                                return [`Contactadas: ${pCont}% · Incidencia: ${a.recibidos > 0 ? ((a.ordenesVP / a.recibidos) * 100).toFixed(1) : '0.0'}% de autos recibidos`];
                             }
                         }
                     }
@@ -554,7 +554,7 @@ window.datosHistorialVpRaw = {};
                 top.forEach((t, i) => {
                     const xEnd = Math.max(m0.data[i]?.x || 0, m1.data[i]?.x || 0);
                     ctx.fillStyle = t.sinStock > 0 ? '#e05246' : '#5c5950';
-                    const lbl = t.sinStock > 0 ? `${t.total} pz (${t.sinStock} s/stock)` : `${t.total} pz`;
+                    const lbl = t.sinStock > 0 ? `${t.total} pz (${t.sinStock} sin stock)` : `${t.total} pz`;
                     ctx.fillText(lbl, xEnd + 6, m0.data[i].y);
                 });
                 ctx.restore();
@@ -566,7 +566,7 @@ window.datosHistorialVpRaw = {};
             data: {
                 labels,
                 datasets: hay ? [
-                    { label: 'Sin Stock', data: top.map(t => t.sinStock), backgroundColor: '#e05246', borderRadius: 4, barThickness: 18, stack: 'pz' },
+                    { label: 'Sin existencia (almacén)', data: top.map(t => t.sinStock), backgroundColor: '#e05246', borderRadius: 4, barThickness: 18, stack: 'pz' },
                     { label: 'Otros motivos', data: top.map(t => t.otros), backgroundColor: '#cbd5e1', borderRadius: 4, barThickness: 18, stack: 'pz' }
                 ] : [{ label: 'Piezas', data: [0], backgroundColor: '#ece8dc' }]
             },
@@ -575,7 +575,7 @@ window.datosHistorialVpRaw = {};
                 responsive: true,
                 maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
-                layout: { padding: { right: 98 } },
+                layout: { padding: { right: 112 } },
                 plugins: {
                     legend: { position: 'top', align: 'end', labels: { boxWidth: 10, padding: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 11 }, color: '#5c5950' } },
                     tooltip: {
@@ -607,6 +607,9 @@ window.datosHistorialVpRaw = {};
 
         const titEl = document.getElementById('vp-motivos-titulo');
         const pillEl = document.getElementById('vp-chart-motivos-pill');
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('vp_motivos', vpModoMotivos);
+        }
 
         if (vpModoMotivos === 'categorias') {
             if (titEl) titEl.innerText = 'Top Categorías Rechazadas';
@@ -672,10 +675,10 @@ window.datosHistorialVpRaw = {};
         const totMot = ordMotivos.reduce((s, [, v]) => s + v, 0);
         const labelsBase = hay ? ordMotivos.map(([k]) => k) : ['Sin datos'];
         const labelsCortos = hay ? ordMotivos.map(([k]) => {
-            if (k.includes('Sin existencia')) return 'Sin stock Refacc.';
-            if (k.includes('presupuesto')) return 'Presupuesto';
+            if (k.includes('Sin existencia')) return 'Sin existencia almacén';
+            if (k.includes('presupuesto')) return 'Por presupuesto';
             if (k.includes('tiempo')) return 'Falta de tiempo';
-            if (k.includes('pospuso')) return 'Lo pospuso';
+            if (k.includes('pospuso')) return 'Cliente lo pospuso';
             return k;
         }) : ['Sin datos'];
         const counts = hay ? ordMotivos.map(([, v]) => v) : [0];
@@ -779,7 +782,12 @@ window.datosHistorialVpRaw = {};
                         displayColors: false,
                         callbacks: {
                             title: (items) => labelsBase[items[0]?.dataIndex] || '',
-                            label: (ctx) => `${counts[ctx.dataIndex]} piezas (${pcts[ctx.dataIndex]}% del total)`
+                            label: (ctx) => {
+                                const mot = labelsBase[ctx.dataIndex] || '';
+                                const out = [`${counts[ctx.dataIndex]} piezas rechazadas (${pcts[ctx.dataIndex]}% del total)`];
+                                if (mot.includes('Sin existencia')) out.push('(Clic para filtrar solo casos sin stock)');
+                                return out;
+                            }
                         }
                     }
                 },
@@ -809,6 +817,9 @@ window.datosHistorialVpRaw = {};
 
         const titEl = document.getElementById('vp-modelos-titulo');
         const pillEl = document.getElementById('vp-chart-modelos-pill');
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('vp_modelos', vpModoModelos);
+        }
 
         if (vpModoModelos === 'tendencia') {
             if (titEl) titEl.innerText = vpModoPeriodo === 'semana' ? 'Tendencia Diaria (Semana)' : 'Tendencia Diaria del Mes';
@@ -833,9 +844,9 @@ window.datosHistorialVpRaw = {};
                 data: {
                     labels: hay ? serie.map(s => s.key) : ['Sin datos'],
                     datasets: hay ? [
-                        { type: 'bar', label: 'Órdenes VP', data: serie.map(s => s.total), backgroundColor: '#181818', borderRadius: 5, maxBarThickness: 24 },
-                        { type: 'line', label: 'Con falta stock', data: serie.map(s => s.sinStock), borderColor: '#e05246', backgroundColor: '#e05246', borderWidth: 2, tension: 0.25, pointRadius: 3.5 }
-                    ] : [{ type: 'bar', label: 'Órdenes VP', data: [0], backgroundColor: '#ece8dc' }]
+                        { type: 'bar', label: 'Órdenes con venta perdida', data: serie.map(s => s.total), backgroundColor: '#181818', borderRadius: 5, maxBarThickness: 24 },
+                        { type: 'line', label: 'Con falta de existencia', data: serie.map(s => s.sinStock), borderColor: '#e05246', backgroundColor: '#e05246', borderWidth: 2, tension: 0.25, pointRadius: 3.5 }
+                    ] : [{ type: 'bar', label: 'Órdenes con venta perdida', data: [0], backgroundColor: '#ece8dc' }]
                 },
                 options: {
                     responsive: true,
@@ -923,9 +934,10 @@ window.datosHistorialVpRaw = {};
                             label: (ctx) => {
                                 const mod = labels[ctx.dataIndex];
                                 const rec = recibidosPorModelo[mod] || 0;
-                                return rec > 0
-                                    ? `${ctx.parsed.x} órdenes VP de ${rec} recibidos (${((ctx.parsed.x / rec) * 100).toFixed(1)}%)`
+                                const base = rec > 0
+                                    ? `${ctx.parsed.x} órdenes con venta perdida de ${rec} autos recibidos (${((ctx.parsed.x / rec) * 100).toFixed(1)}%)`
                                     : `${ctx.parsed.x} órdenes con venta perdida`;
+                                return [base, '(Clic para filtrar este modelo)'];
                             }
                         }
                     }
@@ -968,7 +980,7 @@ window.datosHistorialVpRaw = {};
                 top.forEach((p, i) => {
                     const xEnd = Math.max(m0.data[i]?.x || 0, m1.data[i]?.x || 0);
                     ctx.fillStyle = p.sinStock > 0 ? '#e05246' : '#181818';
-                    const suf = p.sinStock > 0 ? ` (${p.piezasSinStock} s/stock)` : '';
+                    const suf = p.sinStock > 0 ? ` (${p.piezasSinStock} sin stock)` : '';
                     ctx.fillText(`${p.piezas} pz${suf}`, xEnd + 6, m0.data[i].y);
                 });
                 ctx.restore();
@@ -980,8 +992,8 @@ window.datosHistorialVpRaw = {};
             data: {
                 labels,
                 datasets: hay ? [
-                    { label: 'Sin Stock (BO/0)', data: top.map(p => p.piezasSinStock), backgroundColor: '#e05246', borderRadius: 5, barThickness: 20, stack: 'np' },
-                    { label: 'Con Stock', data: top.map(p => p.piezasConStock), backgroundColor: '#3b82f6', borderRadius: 5, barThickness: 20, stack: 'np' }
+                    { label: 'Sin existencia (Agotado / Pedido)', data: top.map(p => p.piezasSinStock), backgroundColor: '#e05246', borderRadius: 5, barThickness: 20, stack: 'np' },
+                    { label: 'Disponible en almacén', data: top.map(p => p.piezasConStock), backgroundColor: '#3b82f6', borderRadius: 5, barThickness: 20, stack: 'np' }
                 ] : [{ label: 'Piezas', data: [0], backgroundColor: '#ece8dc' }]
             },
             options: {
@@ -989,7 +1001,7 @@ window.datosHistorialVpRaw = {};
                 responsive: true,
                 maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
-                layout: { padding: { right: 108 } },
+                layout: { padding: { right: 122 } },
                 plugins: {
                     legend: { position: 'top', align: 'end', labels: { boxWidth: 10, padding: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 11 }, color: '#5c5950' } },
                     tooltip: {
@@ -1024,6 +1036,9 @@ window.datosHistorialVpRaw = {};
         if (chartDetalleAsesor) chartDetalleAsesor.destroy();
 
         const titEl = document.getElementById('vp-detalle-titulo');
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('vp_detalle_asesor', vpModoDetalle);
+        }
         const asesoresSet = new Set();
         detalleFiltrado.forEach(c => asesoresSet.add(c._asesorNom));
         const asesores = Array.from(asesoresSet);
@@ -1031,7 +1046,7 @@ window.datosHistorialVpRaw = {};
 
         if (vpModoDetalle === 'rezago') {
             if (titEl) titEl.innerText = 'Detalle de Órdenes VP · Antigüedad y Estatus por Asesor';
-            const buckets = ['En tiempo (0–2d)', 'Alerta (3–6d)', 'Crítico (+7d)', 'En seguimiento', 'Recuperadas'];
+            const buckets = ['En tiempo (0–2 días)', 'Alerta (3–6 días)', 'Crítico (+7 días)', 'En seguimiento', 'Recuperadas'];
             const matriz = {};
             asesores.forEach(a => { matriz[a] = [0, 0, 0, 0, 0]; });
 

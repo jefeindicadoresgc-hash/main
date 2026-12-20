@@ -100,11 +100,11 @@ function dibujarTermometro30() {
 
     const labels = [
         'Rentabilidad',
-        'Refacc. Ventas',
-        'Refacc. Compras',
+        'Ventas Refacciones',
+        'Compras Refacciones',
         'Asesores',
         'Mantenimientos',
-        'Órd. Normales'
+        'Órdenes Normales'
     ];
 
     const valores = [
@@ -165,7 +165,17 @@ function dibujarTermometro30() {
                     padding: 10,
                     cornerRadius: 8,
                     callbacks: {
-                        label: (ctx) => ` Avance: ${ctx.parsed.x.toFixed(1)}% (Ideal hoy: ${pctIdeal.toFixed(0)}%)`
+                        label: (ctx) => {
+                            const val = ctx.parsed.x || 0;
+                            const dif = val - pctIdeal;
+                            const estado = dif >= 0
+                                ? `▲ En ritmo (+${dif.toFixed(1)} pts)`
+                                : `▼ Con rezago (${dif.toFixed(1)} pts)`;
+                            return [
+                                ` Avance actual: ${val.toFixed(1)}% (Esperado hoy: ${pctIdeal.toFixed(0)}%)`,
+                                ` ${estado}`
+                            ];
+                        }
                     }
                 }
             },
@@ -220,7 +230,7 @@ function dibujarProyeccion30() {
     renderizarGrafica('proyeccion', 'chartProyeccion30', {
         type: 'bar',
         data: {
-            labels: ['Utilidad Real', 'Esperado Hoy', 'Proyección 30d', 'Objetivo Mes'],
+            labels: ['Utilidad Acumulada', 'Esperado a Hoy', 'Proyección Cierre', 'Meta del Mes'],
             datasets: [{
                 label: 'Monto ($)',
                 data: [
@@ -249,7 +259,18 @@ function dibujarProyeccion30() {
                     padding: 10,
                     cornerRadius: 8,
                     callbacks: {
-                        label: (ctx) => ` ${window.mxnFormat.format(ctx.parsed.y || 0)}`
+                        label: (ctx) => {
+                            const notas = [
+                                'Lo que se lleva ganado hasta hoy',
+                                'Lo que debería llevarse hoy según el calendario',
+                                'Estimación al cierre si se mantiene el ritmo diario',
+                                'Objetivo total configurado para el mes'
+                            ];
+                            return [
+                                ` ${window.mxnFormat.format(ctx.parsed.y || 0)}`,
+                                ` ${notas[ctx.dataIndex] || ''}`
+                            ];
+                        }
                     }
                 }
             },
@@ -284,7 +305,7 @@ function dibujarGraficaAsesores() {
         data: {
             labels: hayDatos ? aseData.labels : ['Sin datos'],
             datasets: [
-                { label: 'Objetivo', data: hayDatos ? aseData.objetivos : [0], backgroundColor: PALETA.grisSuave, borderRadius: 6, maxBarThickness: 32 },
+                { label: 'Meta Mensual', data: hayDatos ? aseData.objetivos : [0], backgroundColor: PALETA.grisSuave, borderRadius: 6, maxBarThickness: 32 },
                 { label: 'Venta Real', data: hayDatos ? aseData.ventas : [0], backgroundColor: PALETA.negro, borderRadius: 6, maxBarThickness: 32 }
             ]
         },
@@ -298,7 +319,18 @@ function dibujarGraficaAsesores() {
                     backgroundColor: PALETA.negro,
                     padding: 10,
                     cornerRadius: 8,
-                    callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${window.mxnFormat.format(ctx.parsed.y || 0)}` }
+                    callbacks: {
+                        label: (ctx) => ` ${ctx.dataset.label}: ${window.mxnFormat.format(ctx.parsed.y || 0)}`,
+                        afterBody: (items) => {
+                            if (!hayDatos || !items.length) return '';
+                            const idx = items[0].dataIndex;
+                            const obj = aseData.objetivos[idx] || 0;
+                            const ven = aseData.ventas[idx] || 0;
+                            if (obj <= 0) return '';
+                            const pct = ((ven / obj) * 100).toFixed(1);
+                            return [` Alcance logrado: ${pct}% de su meta`];
+                        }
+                    }
                 }
             },
             scales: {
@@ -343,7 +375,7 @@ function dibujarGraficaTaller() {
                         label: (ctx) => {
                             const val = ctx.parsed || 0;
                             const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
-                            return ` ${ctx.label}: ${val} (${pct}%)`;
+                            return ` ${ctx.label}: ${val} trabajo${val === 1 ? '' : 's'} (${pct}% del total)`;
                         }
                     }
                 }
@@ -369,7 +401,7 @@ window.dibujarGraficaCitasDiarias = function () {
 
     const pill = document.getElementById('citas-promedio-pill');
     if (pill) {
-        pill.innerText = `Promedio: ${promedio.toFixed(1)} / día · LCI: ${LCI} · LCS: ${LCS}`;
+        pill.innerText = `Promedio: ${promedio.toFixed(1)} / día · Mín: ${LCI} · Máx: ${LCS}`;
         pill.style.color = (promedio >= LCI && promedio <= LCS) ? 'var(--color-ok)' : 'var(--color-error)';
     }
 
@@ -384,9 +416,9 @@ window.dibujarGraficaCitasDiarias = function () {
         afterDatasetsDraw(chart) {
             const { ctx, chartArea: { left, right }, scales: { y } } = chart;
             const lineas = [
-                { valor: LCS, color: PALETA.rojo, texto: `LCS = ${LCS}` },
-                { valor: promedio, color: PALETA.verde, texto: `X̄ = ${promedio.toFixed(1)}` },
-                { valor: LCI, color: PALETA.rojo, texto: `LCI = ${LCI}` }
+                { valor: LCS, color: PALETA.rojo, texto: `Máx. ${LCS}` },
+                { valor: promedio, color: PALETA.verde, texto: `Prom. ${promedio.toFixed(1)}` },
+                { valor: LCI, color: PALETA.rojo, texto: `Mín. ${LCI}` }
             ];
 
             ctx.save();
@@ -446,8 +478,10 @@ window.dibujarGraficaCitasDiarias = function () {
                         },
                         label: (ctx) => {
                             const val = ctx.parsed.y || 0;
-                            const estado = val < LCI ? ' (Bajo mínimo)' : (val > LCS ? ' (Sobre máximo)' : ' (En control)');
-                            return ` Citas: ${val}${estado}`;
+                            const estado = val < LCI
+                                ? ` (Por debajo del mínimo de ${LCI})`
+                                : (val > LCS ? ` (Arriba del máximo de ${LCS})` : ` (En rango ideal ${LCI}–${LCS})`);
+                            return ` Citas del día: ${val}${estado}`;
                         }
                     }
                 }
@@ -523,7 +557,12 @@ window.dibujarGraficaNoShowDiarios = function () {
                             const idx = items[0].dataIndex;
                             return (dataCitas.diasCompletos && dataCitas.diasCompletos[idx]) || items[0].label;
                         },
-                        label: (ctx) => ` No Show: ${ctx.parsed.y || 0}`
+                        label: (ctx) => {
+                            const val = ctx.parsed.y || 0;
+                            const citasDia = (dataCitas.conteos && dataCitas.conteos[ctx.dataIndex]) || 0;
+                            const pctTxt = citasDia > 0 ? ` (${Math.round((val / citasDia) * 100)}% de ${citasDia} citas)` : '';
+                            return ` No asistieron (No Show): ${val}${pctTxt}`;
+                        }
                     }
                 }
             },
@@ -580,7 +619,10 @@ window.dibujarGraficaSleepingDiarios = function () {
                     padding: 10,
                     cornerRadius: 8,
                     callbacks: {
-                        label: (ctx) => ` Sleeping Over: ${ctx.parsed.y || 0}`
+                        label: (ctx) => {
+                            const val = ctx.parsed.y || 0;
+                            return ` Autos sin entregar (Sleeping Over): ${val} unidad${val === 1 ? '' : 'es'}`;
+                        }
                     }
                 }
             },
@@ -630,6 +672,9 @@ window.dibujarGraficaRentabilidad = function () {
 
     // MODO COMPARATIVO POR DIVISIONES (Todas las divisiones en eje X)
     if (modo === 'divisiones' && divSel === 'ALL') {
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('rentabilidad', 'divisiones');
+        }
         const hayDatos = divisiones.length > 0;
         const labels = hayDatos ? divisiones.map(d => d.nombre) : ['Sin datos'];
         const ventas = hayDatos ? divisiones.map(d => Math.round(d.ventaSinIva)) : [0];
@@ -643,7 +688,7 @@ window.dibujarGraficaRentabilidad = function () {
         const conObjCount = divisiones.filter(d => d.objetivo > 0).length;
         const alcGlobal = datos.totalObjetivo > 0 ? (datos.totalVenta / datos.totalObjetivo) * 100 : 0;
 
-        if (tituloEl) tituloEl.innerText = 'Rentabilidad · Venta (S/IVA) vs Objetivo por División';
+        if (tituloEl) tituloEl.innerText = 'Rentabilidad · Venta sin IVA vs Meta por División';
         if (pillEl) {
             if (!hayDatos) {
                 pillEl.innerText = 'Carga ventas para visualizar';
@@ -661,7 +706,7 @@ window.dibujarGraficaRentabilidad = function () {
                 labels,
                 datasets: [
                     {
-                        label: 'Objetivo ($)',
+                        label: 'Meta del Mes ($)',
                         data: objetivos,
                         borderColor: PALETA.negro,
                         backgroundColor: 'transparent',
@@ -674,7 +719,7 @@ window.dibujarGraficaRentabilidad = function () {
                         pointBorderWidth: 1.5
                     },
                     {
-                        label: 'Venta Real S/IVA ($)',
+                        label: 'Venta Real sin IVA ($)',
                         data: ventas,
                         borderColor: datos.totalVenta >= datos.totalObjetivo ? PALETA.verde : PALETA.rojo,
                         backgroundColor: datos.totalVenta >= datos.totalObjetivo ? 'rgba(37, 109, 71, 0.10)' : 'rgba(184, 50, 39, 0.08)',
@@ -736,6 +781,9 @@ window.dibujarGraficaRentabilidad = function () {
     }
 
     // MODO CURVA DEL MES CON CORTES DIARIOS REALES (TOTAL O UNA DIVISIÓN INDIVIDUAL)
+    if (typeof window.actualizarAyudaGrafica === 'function') {
+        window.actualizarAyudaGrafica('rentabilidad', divSel !== 'ALL' ? 'division_individual' : 'total');
+    }
     let ventaRealActual = datos.totalVenta || 0;
     let objetivoTotal = datos.totalObjetivo || 0;
     let etiquetaNombre = 'Total Agencia';
@@ -877,7 +925,7 @@ window.dibujarGraficaRentabilidad = function () {
             labels,
             datasets: [
                 {
-                    label: 'Objetivo Ideal ($)',
+                    label: 'Meta Ideal Acumulada ($)',
                     data: serieObjetivo,
                     borderColor: PALETA.negro,
                     backgroundColor: 'transparent',
@@ -890,7 +938,7 @@ window.dibujarGraficaRentabilidad = function () {
                     pointBorderWidth: 1.5
                 },
                 {
-                    label: 'Venta Real S/IVA ($)',
+                    label: 'Venta Real sin IVA ($)',
                     data: serieReal,
                     borderColor: colorLineaReal,
                     backgroundColor: colorRellenoReal,
@@ -944,6 +992,17 @@ window.dibujarGraficaRentabilidad = function () {
                         label: (ctx) => {
                             if (ctx.parsed.y === null || ctx.parsed.y === undefined) return null;
                             return ` ${ctx.dataset.label}: ${window.mxnFormat.format(ctx.parsed.y)}`;
+                        },
+                        afterBody: (items) => {
+                            if (!items.length) return '';
+                            const idx = items[0].dataIndex;
+                            const real = serieReal[idx];
+                            const ideal = serieObjetivo[idx];
+                            if (real === null || real === undefined || !ideal) return '';
+                            const dif = real - ideal;
+                            const pct = ((real / ideal) * 100).toFixed(0);
+                            const estado = dif >= 0 ? '▲ Arriba de la meta' : '▼ Abajo de la meta';
+                            return [` ${estado}: ${dif >= 0 ? '+' : ''}${window.mxnFormat.format(dif)} (${pct}%)`];
                         }
                     }
                 }

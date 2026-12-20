@@ -362,16 +362,16 @@ window.calcularRecepcionYSleepingAsesores = function () {
     const anio = document.getElementById('select-anio')?.value || '2026';
     const todasCitas = Object.values(window.datosCitasRaw || {}).filter(c => c && c.Fecha);
 
-    let maxDateStr = '';
-    if (todasCitas.length > 0) {
-        maxDateStr = todasCitas
-            .map(c => {
-                const p = String(c.Fecha).split('/');
-                const v = p.length === 3 ? parseInt(`${p[2].trim()}${p[1].trim().padStart(2, '0')}${p[0].trim().padStart(2, '0')}`, 10) : 0;
-                return { o: c.Fecha, v };
-            })
-            .sort((a, b) => b.v - a.v)[0].o;
-    }
+    const hoyDate = new Date();
+    const hoyInt = parseInt(`${hoyDate.getFullYear()}${String(hoyDate.getMonth() + 1).padStart(2, '0')}${String(hoyDate.getDate()).padStart(2, '0')}`, 10);
+    const fechasValidas = todasCitas
+        .map(c => {
+            const p = String(c.Fecha).split('/');
+            return p.length === 3 ? parseInt(`${p[2].trim()}${p[1].trim().padStart(2, '0')}${p[0].trim().padStart(2, '0')}`, 10) : 0;
+        })
+        .filter(v => v > 0 && v <= hoyInt)
+        .sort((a, b) => b - a);
+    const fechaOpInt = fechasValidas.includes(hoyInt) ? hoyInt : (fechasValidas[0] || hoyInt);
 
     const mapaTaller = construirMapaCategoriaTallerPorFolio();
     const porAsesor = new Map();
@@ -409,7 +409,8 @@ window.calcularRecepcionYSleepingAsesores = function () {
             st.totalRecibidos++;
         }
 
-        if (!cita.oculto && !esNoShow && cita.Fecha !== maxDateStr) {
+        const fechaCitaInt = parseInt(`${cAnio}${cMes}${parts[0].trim().padStart(2, '0')}`, 10) || 0;
+        if (!cita.oculto && !esNoShow && fechaCitaInt > 0 && fechaCitaInt < fechaOpInt) {
             const st = asegurarAsesor(asesorNom);
             st.sleeping++;
             const dObj = new Date(parseInt(cAnio, 10), parseInt(cMes, 10) - 1, parseInt(parts[0].trim(), 10));
@@ -473,17 +474,17 @@ window.procesarDatosCitas = function () {
 
     const todasCitas = Object.values(window.datosCitasRaw || {}).filter(c => c && c.Fecha);
 
-    // Detectar última fecha activa en la base para identificar Sleeping Over
-    let maxDateStr = "";
-    if (todasCitas.length > 0) {
-        maxDateStr = todasCitas
-            .map(c => {
-                const p = String(c.Fecha).split('/');
-                const v = p.length === 3 ? parseInt(`${p[2].trim()}${p[1].trim().padStart(2, '0')}${p[0].trim().padStart(2, '0')}`, 10) : 0;
-                return { o: c.Fecha, v };
-            })
-            .sort((a, b) => b.v - a.v)[0].o;
-    }
+    // Detectar última fecha operativa (<= hoy) para identificar Sleeping Over sin mezclar citas futuras de mañana
+    const hoyDate = new Date();
+    const hoyInt = parseInt(`${hoyDate.getFullYear()}${String(hoyDate.getMonth() + 1).padStart(2, '0')}${String(hoyDate.getDate()).padStart(2, '0')}`, 10);
+    const fechasValidas = todasCitas
+        .map(c => {
+            const p = String(c.Fecha).split('/');
+            return p.length === 3 ? parseInt(`${p[2].trim()}${p[1].trim().padStart(2, '0')}${p[0].trim().padStart(2, '0')}`, 10) : 0;
+        })
+        .filter(v => v > 0 && v <= hoyInt)
+        .sort((a, b) => b - a);
+    const fechaOpInt = fechasValidas.includes(hoyInt) ? hoyInt : (fechasValidas[0] || hoyInt);
 
     todasCitas.forEach(cita => {
         const parts = String(cita.Fecha).split('/');
@@ -492,6 +493,7 @@ window.procesarDatosCitas = function () {
         const cDia = parts[0].trim().padStart(2, '0');
         const cMes = parts[1].trim().padStart(2, '0');
         const cAnio = parts[2].trim();
+        const fechaCitaInt = parseInt(`${cAnio}${cMes}${cDia}`, 10) || 0;
 
         if (cMes === mes && cAnio === anio) {
             citasPorDia[cDia] = (citasPorDia[cDia] || 0) + 1;
@@ -501,8 +503,8 @@ window.procesarDatosCitas = function () {
                 noShowPorDia[cDia] = (noShowPorDia[cDia] || 0) + 1;
             }
 
-            // Sleeping Over: activas (!oculto), no son No Show y su fecha es anterior a la última fecha activa
-            if (!cita.oculto && asistio !== 'no' && cita.Fecha !== maxDateStr) {
+            // Sleeping Over: activas (!oculto), no son No Show y su fecha es estrictamente anterior a hoy operativo
+            if (!cita.oculto && asistio !== 'no' && fechaCitaInt > 0 && fechaCitaInt < fechaOpInt) {
                 sleepingPorDia[cDia] = (sleepingPorDia[cDia] || 0) + 1;
             }
 
@@ -1137,7 +1139,7 @@ window.renderizarPrepiking = function () {
             reincidentes: 'Sin alertas de reincidencia No Show para este filtro.'
         };
         const msgVacio = mensajes[filtro] || 'Sin unidades para este filtro.';
-        tbody.innerHTML = `<tr><td colspan="11" style="padding:20px; color:var(--texto-secundario);">${msgVacio}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" style="padding:20px; color:var(--texto-secundario);">${msgVacio}</td></tr>`;
         return;
     }
 
@@ -1197,9 +1199,19 @@ window.renderizarPrepiking = function () {
             </div>`
             : `<span style="color:var(--texto-secundario);">—</span>`;
 
-        const estiloFila = noShow
-            ? (analisis.vecesNoShow >= 2 ? 'background:#fef0f0;' : 'background:#fff7f7;')
-            : (analisis.esRegresoTrasNoShow ? 'background:#f7faff;' : '');
+        const rp = c.refacciones_prepiking;
+        let celdaRef = `<span class="badge-tipo" style="background:#ece8dc; color:#5c5950;">⏳ Pendiente</span>`;
+        if (rp && rp.estatus === 'confirmada') {
+            celdaRef = `<span class="badge-tipo badge-reagendado">✓ Confirmada</span>`;
+        } else if (rp && rp.estatus === 'rechazada') {
+            celdaRef = `<span class="badge-tipo badge-noreagendado">✕ Rechazada</span>${rp.faltante ? `<div class="prep-seguimiento-detalle" style="color:var(--color-error);">${window.escapeHTML(rp.faltante)}</div>` : ''}`;
+        }
+
+        const estiloFila = (rp && rp.estatus === 'rechazada')
+            ? 'background:#fff2f1;'
+            : (noShow
+                ? (analisis.vecesNoShow >= 2 ? 'background:#fef0f0;' : 'background:#fff7f7;')
+                : (analisis.esRegresoTrasNoShow ? 'background:#f7faff;' : ''));
 
         return `<tr style="${estiloFila}">
             <td><strong>${window.escapeHTML(c.Folio || '-')}</strong></td>
@@ -1211,6 +1223,7 @@ window.renderizarPrepiking = function () {
             <td>${window.escapeHTML(c.Vehiculo || c.vehiculo || '-')}</td>
             <td>${window.escapeHTML(c.Placas || '-')}</td>
             <td style="text-align:left;">${window.escapeHTML(c.Servicio || c.servicio || '-')}</td>
+            <td>${celdaRef}</td>
             <td style="color:${colorAsist}; font-weight:700;">${window.escapeHTML(asistLabel)}</td>
             <td>${celdaSeguimiento}</td>
         </tr>`;
@@ -1230,6 +1243,18 @@ document.addEventListener("DOMContentLoaded", () => {
         if (inputFecha) inputFecha.value = hoyISO;
         window.renderizarPrepiking();
     });
+    const prox = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+    if (prox.getDay() === 0) prox.setDate(prox.getDate() + 1); // Sin domingos -> salta a lunes
+    const proxISO = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, '0')}-${String(prox.getDate()).padStart(2, '0')}`;
+    const btnProx = document.getElementById('btnPrepikingManana');
+    if (btnProx) {
+        btnProx.innerText = prox.getDay() === 1 && hoy.getDay() === 6 ? 'Próximo (Lunes)' : 'Mañana';
+        btnProx.addEventListener('click', () => {
+            window.modoPrepikingMes = false;
+            if (inputFecha) inputFecha.value = proxISO;
+            window.renderizarPrepiking();
+        });
+    }
     document.getElementById('btnPrepikingMes')?.addEventListener('click', () => {
         window.modoPrepikingMes = true;
         window.renderizarPrepiking();

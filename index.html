@@ -21,7 +21,7 @@
 <body>
 
     <!-- #region 1. MENÚ LATERAL RETRAÍBLE -->
-    <aside class="dock-flotante-izq" id="dockMenu" aria-label="Menú Administrador">
+    <aside class="dock-flotante-izq escondido" id="dockMenu" aria-label="Menú Administrador">
         <div class="dock-columna">
             <div class="action-wrap">
                 <button type="button" class="action activa" data-view="dashboard">
@@ -97,6 +97,14 @@
                     <span class="action-content" data-content="PSFU"></span>
                 </button>
 
+                <button type="button" class="action" id="btnLepaAdminDock" style="position:relative;">
+                    <span class="action-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    </span>
+                    <span id="badgeLepaAdmin" class="badge-menu-rojo oculto">0</span>
+                    <span class="action-content" data-content="Alertas LEPA"></span>
+                </button>
+
                 <button type="button" class="action" data-view="fallas" style="position:relative;">
                     <span class="action-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -126,7 +134,7 @@
     <!-- #endregion -->
 
     <!-- #region 2. ÁREA DE TRABAJO GLOBAL -->
-    <main class="area-trabajo" id="areaTrabajo">
+    <main class="area-trabajo dock-oculto" id="areaTrabajo">
 
         <!-- #region 2.1 BARRA SUPERIOR GLOBAL -->
         <header class="admin-topbar">
@@ -185,21 +193,25 @@
                         <h3>Termómetro de Avance vs. Día de Hoy (%)</h3>
                         <span id="dash-dia-ideal-pill" class="status-pill">Ritmo ideal: 0%</span>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="termometro"></div>
                     <div class="admin-chart-canvas-wrap" style="height:280px;"><canvas id="chartTermometro30"></canvas></div>
                 </div>
                 <div class="admin-chart-card">
                     <div class="admin-chart-head">
-                        <h3>Proyección de Cierre a 30 Días (Rentabilidad)</h3>
+                        <h3>Proyección de Cierre del Mes (Rentabilidad)</h3>
                         <span id="dash-proy-pill" class="status-pill">Proyección: 0%</span>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="proyeccion"></div>
                     <div class="admin-chart-canvas-wrap" style="height:280px;"><canvas id="chartProyeccion30"></canvas></div>
                 </div>
                 <div class="admin-chart-card">
-                    <div class="admin-chart-head"><h3>Asesores · Venta vs Objetivo</h3></div>
+                    <div class="admin-chart-head"><h3>Asesores · Venta vs Meta Mensual</h3></div>
+                    <div class="chart-help-bar" data-chart-help="dash_asesores"></div>
                     <div class="admin-chart-canvas-wrap"><canvas id="chartAsesores"></canvas></div>
                 </div>
                 <div class="admin-chart-card">
-                    <div class="admin-chart-head"><h3>Taller · Mezcla de Trabajo</h3></div>
+                    <div class="admin-chart-head"><h3>Taller · Tipos de Trabajo</h3></div>
+                    <div class="chart-help-bar" data-chart-help="dash_taller"></div>
                     <div class="admin-chart-canvas-wrap"><canvas id="chartTaller"></canvas></div>
                 </div>
             </div>
@@ -263,6 +275,7 @@
                         </select>
                     </div>
                 </div>
+                <div class="chart-help-bar" data-chart-help="rentabilidad" data-chart-help-mode="total"></div>
                 <div class="admin-chart-canvas-wrap" style="height:295px;">
                     <canvas id="chartRentabilidadLineas"></canvas>
                 </div>
@@ -442,10 +455,12 @@
                                 <button type="button" class="btn-pildora" data-ref-modo="diario">Por Día</button>
                             </div>
                         </div>
+                        <div class="chart-help-bar" data-chart-help="ref_tendencia" data-chart-help-mode="semanal"></div>
                         <div class="admin-chart-canvas-wrap" style="height:255px;"><canvas id="chartRefKpiTendencia"></canvas></div>
                     </div>
                     <div class="admin-chart-card" style="box-shadow:none;">
                         <div class="admin-chart-head"><h3>Ubicaciones y Tipo de Cotización</h3></div>
+                        <div class="chart-help-bar" data-chart-help="ref_donuts"></div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; height:255px;">
                             <div style="position:relative;"><canvas id="chartRefKpiUbi"></canvas></div>
                             <div style="position:relative;"><canvas id="chartRefKpiTipos"></canvas></div>
@@ -544,6 +559,7 @@
                                         <button type="button" class="btn-pildora" data-ase-ventas-modo="alcance">% Alcance</button>
                                     </div>
                                 </div>
+                                <div class="chart-help-bar" data-chart-help="ase_ventas" data-chart-help-mode="montos"></div>
                                 <div class="admin-chart-canvas-wrap asesores-canvas-ventas">
                                     <canvas id="chartAsesoresVentasDetalle"></canvas>
                                 </div>
@@ -571,6 +587,7 @@
                                 <div id="asesores-recepcion-strip" class="asesores-mini-strip" style="margin-bottom:10px;"></div>
 
                                 <div id="asesores-rec-vista-grafica">
+                                    <div class="chart-help-bar" data-chart-help="ase_recepcion"></div>
                                     <div class="admin-chart-canvas-wrap asesores-canvas-recepcion">
                                         <canvas id="chartAsesoresRecepcion"></canvas>
                                     </div>
@@ -605,6 +622,7 @@
                                         <button type="button" class="btn-pildora" data-ase-kpi-modo="penetracion">Penetración / Serv.</button>
                                     </div>
                                 </div>
+                                <div class="chart-help-bar" data-chart-help="ase_kpi_ref" data-chart-help-mode="unidades"></div>
                                 <div class="admin-chart-canvas-wrap asesores-canvas-kpi">
                                     <canvas id="chartAsesoresKpiRefacciones"></canvas>
                                 </div>
@@ -630,6 +648,7 @@
                                             <button type="button" class="btn-pildora" data-ase-serv-modo="retencion">Curva de Retención</button>
                                         </div>
                                     </div>
+                                    <div class="chart-help-bar" data-chart-help="ase_servicios" data-chart-help-mode="asesor"></div>
                                     <div class="admin-chart-canvas-wrap asesores-canvas-servicios">
                                         <canvas id="chartAsesoresServicios"></canvas>
                                     </div>
@@ -876,6 +895,7 @@
                             <button type="button" class="asesores-switch-btn" data-vp-ase-vista="tabla" role="tab" aria-selected="false">Tabla</button>
                         </div>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="vp_asesores"></div>
                     <div id="vp-ase-vista-grafica" class="admin-chart-canvas-wrap" style="height:255px;">
                         <canvas id="chartVpAsesores"></canvas>
                     </div>
@@ -917,6 +937,7 @@
                             </div>
                         </div>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="vp_sin_stock"></div>
                     <div id="vp-ped-vista-grafica" class="admin-chart-canvas-wrap" style="height:255px;">
                         <canvas id="chartVpSinStock"></canvas>
                     </div>
@@ -967,6 +988,7 @@
                             <button type="button" class="asesores-switch-btn" data-vp-mot-modo="categorias" role="tab" aria-selected="false">Categorías</button>
                         </div>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="vp_motivos" data-chart-help-mode="motivos"></div>
                     <div class="admin-chart-canvas-wrap" style="height:250px;">
                         <canvas id="chartVpMotivos"></canvas>
                     </div>
@@ -984,6 +1006,7 @@
                             <button type="button" class="asesores-switch-btn" data-vp-mod-modo="tendencia" role="tab" aria-selected="false">Tendencia</button>
                         </div>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="vp_modelos" data-chart-help-mode="modelos"></div>
                     <div class="admin-chart-canvas-wrap" style="height:250px;">
                         <canvas id="chartVpModelos"></canvas>
                     </div>
@@ -1006,6 +1029,7 @@
                         </div>
                     </div>
                 </div>
+                <div class="chart-help-bar" data-chart-help="vp_partes_carro"></div>
                 <div id="vp-pc-vista-grafica" class="admin-chart-canvas-wrap" style="height:290px;">
                     <canvas id="chartVpPartesCarro"></canvas>
                 </div>
@@ -1047,6 +1071,7 @@
                         </div>
                     </div>
                 </div>
+                <div class="chart-help-bar" data-chart-help="vp_detalle_asesor" data-chart-help-mode="categoria"></div>
                 <div id="vp-det-vista-grafica" class="admin-chart-canvas-wrap" style="height:265px;">
                     <canvas id="chartVpDetalleAsesor"></canvas>
                 </div>
@@ -1092,9 +1117,10 @@
 
             <div class="admin-chart-card" style="margin-bottom:16px;">
                 <div class="admin-chart-head">
-                    <h3>Control de Citas Diarias (Mín: 8 · Máx: 16)</h3>
+                    <h3>Control de Citas Diarias (Rango ideal: 8 a 16)</h3>
                     <span id="citas-promedio-pill" class="status-pill">Promedio: 0.0 / día</span>
                 </div>
+                <div class="chart-help-bar" data-chart-help="citas_diarias"></div>
                 <div class="admin-chart-canvas-wrap" style="height:260px;">
                     <canvas id="chartCitasDiarias"></canvas>
                 </div>
@@ -1102,9 +1128,10 @@
 
             <div class="admin-chart-card" style="margin-bottom:16px;">
                 <div class="admin-chart-head">
-                    <h3>No Show Diarios (A la par de Citas)</h3>
+                    <h3>Clientes que No Asistieron (No Show Diario)</h3>
                     <span id="noshow-promedio-pill" class="status-pill">Promedio: 0.0 / día</span>
                 </div>
+                <div class="chart-help-bar" data-chart-help="noshow_diarios"></div>
                 <div class="admin-chart-canvas-wrap" style="height:220px;">
                     <canvas id="chartNoShowDiarios"></canvas>
                 </div>
@@ -1112,9 +1139,10 @@
 
             <div class="admin-chart-card" style="margin-bottom:16px;">
                 <div class="admin-chart-head">
-                    <h3>Sleeping Over por Día (Sin Domingos)</h3>
+                    <h3>Autos sin Entregar de un Día a Otro (Sleeping Over)</h3>
                     <span id="sleeping-total-pill" class="status-pill">Total rezago mes: 0</span>
                 </div>
+                <div class="chart-help-bar" data-chart-help="sleeping_diarios"></div>
                 <div class="admin-chart-canvas-wrap" style="height:230px;">
                     <canvas id="chartSleepingDiarios"></canvas>
                 </div>
@@ -1154,6 +1182,7 @@
                         <label for="prepiking-fecha" style="font-size:0.78rem; font-weight:700; text-transform:uppercase;">Fecha:</label>
                         <input type="date" id="prepiking-fecha" class="admin-input">
                         <button type="button" id="btnPrepikingHoy" class="btn-pildora">Hoy</button>
+                        <button type="button" id="btnPrepikingManana" class="btn-pildora">Próximo día</button>
                         <button type="button" id="btnPrepikingMes" class="btn-pildora">Todo el mes</button>
                         <button type="button" id="btnPrepikingNoShow" class="btn-pildora">Solo No Show</button>
                     </div>
@@ -1224,12 +1253,13 @@
                                 <th>Vehículo</th>
                                 <th>Placas</th>
                                 <th style="text-align:left;">Servicio</th>
+                                <th>Refacciones</th>
                                 <th>Asistió</th>
                                 <th>Seguimiento No Show</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-prepiking-admin">
-                            <tr><td colspan="11" style="padding:20px; color:var(--texto-secundario);">Cargando Prepiking...</td></tr>
+                            <tr><td colspan="12" style="padding:20px; color:var(--texto-secundario);">Cargando Prepiking...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -1403,6 +1433,7 @@
                             <button type="button" id="btnVerBitacoraModal" class="btn-pildora">Ver Bitácora (0)</button>
                         </div>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="aud_horas"></div>
                     <div class="admin-chart-canvas-wrap" style="height:265px;">
                         <canvas id="chartAuditoriaHoras"></canvas>
                     </div>
@@ -1410,9 +1441,10 @@
 
                 <div class="admin-chart-card">
                     <div class="admin-chart-head" style="flex-wrap:wrap; gap:8px;">
-                        <h3>Banderas Rojas</h3>
+                        <h3>Banderas Rojas (Alertas de Auditoría)</h3>
                         <button type="button" id="btnFiltroSoloAlertas" class="btn-pildora">Ver Alertas</button>
                     </div>
+                    <div class="chart-help-bar" data-chart-help="aud_alertas"></div>
                     <div id="auditoria-resumen-alertas" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
                     <div class="admin-chart-canvas-wrap" style="height:225px;">
                         <canvas id="chartAuditoriaAlertas"></canvas>
@@ -1746,6 +1778,7 @@
     <!-- #region 4. SCRIPTS MODULARES (CARPETA JS/) -->
     <script src="JS/main.js" defer></script>
     <script src="JS/data_hub.js" defer></script>
+    <script src="JS/graficas_ayuda.js" defer></script>
     <script src="JS/graficas.js" defer></script>
     <script src="JS/graficas_asesores.js" defer></script>
     <script src="JS/rentabilidad.js" defer></script>
@@ -1756,6 +1789,7 @@
     <script src="JS/ventas_perdidas.js" defer></script>
     <script src="JS/auditoria_citas.js" defer></script>
     <script src="JS/psfu_seguimiento.js" defer></script>
+    <script src="JS/lepa_admin.js" defer></script>
     <!-- #endregion -->
 </body>
 </html>

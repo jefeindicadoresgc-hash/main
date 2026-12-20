@@ -1569,3 +1569,257 @@ td input {
 .ref-ins-ok { background: #e4f2e8; border-color: #b7dfc4; color: var(--color-ok); }
 .ref-ins-info { background: #e8eefc; border-color: #c2d4fa; color: var(--color-info); }
 /* #endregion */
+
+/* #region 9. SUBTÍTULOS Y GUÍA DESPLEGABLE DE GRÁFICAS */
+.chart-help-bar {
+    margin: -4px 0 12px 0;
+}
+
+.chart-help-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.chart-help-sub {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.4;
+    color: var(--texto-secundario);
+    flex: 1 1 220px;
+}
+
+.chart-help-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px 3px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--borde-suave);
+    background: var(--fondo-pagina);
+    color: var(--texto-principal);
+    font-family: var(--font-sans);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.chart-help-btn:hover {
+    background: var(--fondo-suave);
+    border-color: #cfc7b2;
+}
+
+.chart-help-btn.activo {
+    background: var(--texto-principal);
+    border-color: var(--texto-principal);
+    color: #ffffff;
+}
+
+.chart-help-q {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--texto-principal);
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.chart-help-btn.activo .chart-help-q {
+    background: #ffffff;
+    color: var(--texto-principal);
+}
+
+.chart-help-panel {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    animation: chartHelpFadeIn 0.16s ease;
+}
+
+@keyframes chartHelpFadeIn {
+    from { opacity: 0; transform: translateY(-3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.chart-help-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px 14px;
+}
+
+.chart-help-block {
+    min-width: 0;
+}
+
+.chart-help-lbl {
+    font-size: 0.67rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--texto-principal);
+    margin-bottom: 3px;
+}
+
+.chart-help-txt {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: var(--texto-secundario);
+}
+
+.chart-help-read {
+    padding-top: 8px;
+    border-top: 1px solid var(--borde-suave);
+}
+
+.chart-help-list {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.76rem;
+    line-height: 1.42;
+    color: var(--texto-secundario);
+}
+
+.chart-help-list li::marker {
+    color: var(--texto-principal);
+}
+/* #endregion */
+
+/* #region 10. ALERTAS FLOTANTES Y BANDEJA LEPA (ADMIN MAIN) */
+.lepa-admin-float {
+    display: none;
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: min(410px, calc(100vw - 28px));
+    background: #fcfbf8;
+    color: var(--texto-principal);
+    border: 2px solid var(--texto-principal);
+    border-top: 5px solid var(--color-error);
+    border-radius: 18px;
+    padding: 15px 16px;
+    box-shadow: 0 20px 48px rgba(24, 24, 24, 0.24);
+    z-index: 10500;
+    flex-direction: column;
+    gap: 10px;
+    animation: chartHelpFadeIn 0.22s ease;
+}
+
+.lepa-admin-float.tipo-ok {
+    border-top-color: var(--color-ok);
+}
+
+.lepa-admin-float.abierto {
+    display: flex;
+}
+
+.lepa-admin-float-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.lepa-admin-avatar {
+    flex-shrink: 0;
+    display: inline-flex;
+}
+
+.lepa-admin-tag {
+    display: inline-block;
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--color-error);
+    color: #ffffff;
+    margin-bottom: 3px;
+}
+
+.lepa-admin-titulo {
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.lepa-admin-meta {
+    font-size: 0.72rem;
+    color: var(--texto-secundario);
+    margin-top: 2px;
+}
+
+.lepa-admin-close {
+    background: none;
+    border: none;
+    color: var(--texto-secundario);
+    font-size: 0.95rem;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.lepa-admin-close:hover {
+    background: var(--fondo-suave);
+    color: var(--texto-principal);
+}
+
+.lepa-admin-veh {
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    font-size: 0.76rem;
+    line-height: 1.35;
+}
+
+.lepa-admin-texto {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #fff2f1;
+    border: 1px solid #f3c4be;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.lepa-admin-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.lepa-admin-bandeja {
+    max-height: 410px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.lepa-admin-item {
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--fondo-pagina);
+    border: 1px solid var(--borde-suave);
+    border-left: 4px solid var(--color-error);
+}
+/* #endregion */

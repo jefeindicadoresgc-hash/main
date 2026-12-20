@@ -560,6 +560,9 @@
         const canvas = document.getElementById("chartRefKpiTendencia");
         if (!canvas || typeof Chart === "undefined") return;
         const titulo = document.getElementById("ref-kpi-chart-titulo");
+        if (typeof window.actualizarAyudaGrafica === "function") {
+            window.actualizarAyudaGrafica("ref_tendencia", modoGraficaRef);
+        }
 
         let labels = [], cants = [], montos = [];
         if (modoGraficaRef === "semanal") {
@@ -581,17 +584,44 @@
             data: {
                 labels,
                 datasets: [
-                    { type: "bar", label: "Cotizaciones", data: cants, backgroundColor: "rgba(24, 24, 24, 0.82)", borderRadius: 6, yAxisID: "y" },
-                    { type: "line", label: "Monto ($)", data: montos, borderColor: "#256d47", backgroundColor: "rgba(37, 109, 71, 0.14)", tension: 0.3, borderWidth: 2.5, yAxisID: "y1" }
+                    { type: "bar", label: "Cantidad de cotizaciones", data: cants, backgroundColor: "rgba(24, 24, 24, 0.82)", borderRadius: 6, yAxisID: "y" },
+                    { type: "line", label: "Monto cotizado ($)", data: montos, borderColor: "#256d47", backgroundColor: "rgba(37, 109, 71, 0.14)", tension: 0.3, borderWidth: 2.5, yAxisID: "y1" }
                 ]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 interaction: { mode: "index", intersect: false },
+                plugins: {
+                    tooltip: {
+                        backgroundColor: "#181818",
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: (ctx) => {
+                                if (ctx.dataset.yAxisID === "y1") {
+                                    return ` Monto cotizado: ${fmtMoney(ctx.parsed.y || 0)}`;
+                                }
+                                const n = ctx.parsed.y || 0;
+                                return ` Cotizaciones: ${n}`;
+                            }
+                        }
+                    }
+                },
                 scales: {
-                    y: { beginAtZero: true, position: "left", ticks: { stepSize: 1 } },
-                    y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, ticks: { callback: v => "$" + Number(v).toLocaleString("es-MX") } }
+                    y: {
+                        beginAtZero: true,
+                        position: "left",
+                        title: { display: true, text: "Cotizaciones", color: "#5c5950", font: { size: 10, weight: "600" } },
+                        ticks: { stepSize: 1 }
+                    },
+                    y1: {
+                        beginAtZero: true,
+                        position: "right",
+                        title: { display: true, text: "Monto ($)", color: "#256d47", font: { size: 10, weight: "600" } },
+                        grid: { drawOnChartArea: false },
+                        ticks: { callback: v => "$" + Number(v).toLocaleString("es-MX") }
+                    }
                 }
             }
         });
@@ -602,13 +632,34 @@
         const c1 = document.getElementById("chartRefKpiUbi");
         if (c1) {
             if (chartRefUbicaciones) chartRefUbicaciones.destroy();
+            const totUbi = (conUbi || 0) + (sinUbiStock || 0) + (sinUbiAgot || 0);
             chartRefUbicaciones = new Chart(c1.getContext("2d"), {
                 type: "doughnut",
                 data: {
-                    labels: ["Con Ubicación", "Sin Ubi (c/Stock)", "Sin Ubi (Agotado)"],
+                    labels: ["Con Ubicación", "Sin Ubicación (Con Stock)", "Sin Ubicación (Agotado)"],
                     datasets: [{ data: [conUbi, sinUbiStock, sinUbiAgot], backgroundColor: ["#256d47", "#b83227", "#dfd9c8"], borderWidth: 2, borderColor: "#fff" }]
                 },
-                options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } }, title: { display: true, text: "Ubicaciones", font: { size: 11 } } } }
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: "62%",
+                    plugins: {
+                        legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } },
+                        title: { display: true, text: "Inventario por Ubicación", font: { size: 11 } },
+                        tooltip: {
+                            backgroundColor: "#181818",
+                            padding: 9,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: (ctx) => {
+                                    const v = ctx.parsed || 0;
+                                    const pct = totUbi > 0 ? ((v / totUbi) * 100).toFixed(1) : "0.0";
+                                    return ` ${ctx.label}: ${v} piezas (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
             });
         }
         const c2 = document.getElementById("chartRefKpiTipos");
@@ -616,13 +667,35 @@
             if (chartRefTipos) chartRefTipos.destroy();
             const lbs = Object.keys(tiposCount);
             const vals = Object.values(tiposCount);
+            const totTipos = vals.reduce((s, n) => s + (Number(n) || 0), 0);
             chartRefTipos = new Chart(c2.getContext("2d"), {
                 type: "doughnut",
                 data: {
                     labels: lbs.length ? lbs : ["Sin datos"],
                     datasets: [{ data: vals.length ? vals : [1], backgroundColor: vals.length ? ["#181818", "#256d47", "#b7791f", "#1d4ed8", "#5c5950"] : ["#ece8dc"], borderWidth: 2, borderColor: "#fff" }]
                 },
-                options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } }, title: { display: true, text: "Tipo Cotización", font: { size: 11 } } } }
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: "62%",
+                    plugins: {
+                        legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } },
+                        title: { display: true, text: "Cotizaciones por Tipo", font: { size: 11 } },
+                        tooltip: {
+                            enabled: vals.length > 0,
+                            backgroundColor: "#181818",
+                            padding: 9,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: (ctx) => {
+                                    const v = ctx.parsed || 0;
+                                    const pct = totTipos > 0 ? ((v / totTipos) * 100).toFixed(1) : "0.0";
+                                    return ` ${ctx.label}: ${v} cotizaciones (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
             });
         }
     }

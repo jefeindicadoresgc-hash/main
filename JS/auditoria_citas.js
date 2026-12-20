@@ -335,7 +335,7 @@ function dibujarGraficaAuditoriaHoras(eventos) {
                         stack: 'gestiones'
                     },
                     {
-                        label: 'Perdidos',
+                        label: 'Clientes Perdidos',
                         data: dataPerd,
                         backgroundColor: '#b83227',
                         borderRadius: 4,
@@ -343,7 +343,7 @@ function dibujarGraficaAuditoriaHoras(eventos) {
                     },
                     {
                         type: 'line',
-                        label: 'Alertas',
+                        label: 'Banderas Rojas (Alertas)',
                         data: dataAlertas,
                         stack: 'alertas',
                         borderColor: '#d97706',
@@ -381,8 +381,8 @@ function dibujarGraficaAuditoriaHoras(eventos) {
                         padding: 10,
                         cornerRadius: 8,
                         callbacks: {
-                            title: (items) => items.length ? `Franja ${items[0].label} - ${items[0].label.slice(0, 2)}:59` : '',
-                            afterBody: () => ['(Clic en la barra para ver el detalle)']
+                            title: (items) => items.length ? `Franja horaria ${items[0].label} a ${items[0].label.slice(0, 2)}:59` : '',
+                            afterBody: () => ['(Clic en la barra para ver los movimientos de esta hora)']
                         }
                     }
                 },
@@ -448,7 +448,19 @@ function dibujarGraficaAuditoriaAlertas(conteoTipos, totalAlertas) {
                         padding: 10,
                         cornerRadius: 8,
                         callbacks: {
-                            label: (ctx) => ` ${ctx.parsed.x} evento(s)`
+                            label: (ctx) => {
+                                const explicaciones = [
+                                    'Varios registros hechos en pocos segundos entre sí',
+                                    'Mismo cliente gestionado repetidamente en poco tiempo',
+                                    'Contacto registrado antes de la fecha programada',
+                                    'Comentarios o acciones idénticas repetidas en serie'
+                                ];
+                                const n = ctx.parsed.x || 0;
+                                return [
+                                    ` ${n} alerta${n === 1 ? '' : 's'} detectada${n === 1 ? '' : 's'}`,
+                                    ` ${explicaciones[ctx.dataIndex] || ''}`
+                                ];
+                            }
                         }
                     }
                 },

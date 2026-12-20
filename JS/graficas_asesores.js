@@ -142,6 +142,9 @@
         const PALETA = getPaleta();
         actualizarBotonesModoAsesores();
         const modo = window.modoGraficaAsesoresVentas || 'montos';
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('ase_ventas', modo);
+        }
         const datos = window.datosAsesoresDetalleGrafica?.ventas;
         const pillEl = document.getElementById('asesores-ventas-ritmo-pill');
         const stripEl = document.getElementById('asesores-ventas-resumen-strip');
@@ -228,17 +231,17 @@
                     const cuotaAse = restantes > 0 ? (f.faltante / restantes) : f.faltante;
 
                     const out = [
-                        `Venta: ${formatearDineroCorto(f.venta)} / ${formatearDineroCorto(f.objetivo)} (${f.alcance.toFixed(1)}%)`
+                        `Venta: ${formatearDineroCorto(f.venta)} de ${formatearDineroCorto(f.objetivo)} (${f.alcance.toFixed(1)}%)`
                     ];
                     if (f.superavit > 0) {
-                        out.push(`Superávit: +${formatearDineroCorto(f.superavit)}`);
+                        out.push(`Arriba de meta: +${formatearDineroCorto(f.superavit)}`);
                     } else {
                         out.push(restantes > 0
-                            ? `Faltante: ${formatearDineroCorto(f.faltante)} · Cuota: ${formatearDineroCorto(cuotaAse)}/día`
-                            : `Faltante: ${formatearDineroCorto(f.faltante)}`);
+                            ? `Falta para meta: ${formatearDineroCorto(f.faltante)} · Diario: ${formatearDineroCorto(cuotaAse)}/día`
+                            : `Falta para meta: ${formatearDineroCorto(f.faltante)}`);
                     }
                     if (transcurridos > 0 && f.objetivo > 0) {
-                        out.push(`Proy. cierre: ${formatearDineroCorto(proyAse)} (${pctProyAse.toFixed(0)}%)`);
+                        out.push(`Proyección de cierre: ${formatearDineroCorto(proyAse)} (${pctProyAse.toFixed(0)}%)`);
                     }
                     return out;
                 }
@@ -469,6 +472,9 @@
         const PALETA = getPaleta();
         actualizarBotonesModoAsesores();
         const modo = window.modoGraficaAsesoresKpi || 'unidades';
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('ase_kpi_ref', modo);
+        }
         const kpi = window.datosAsesoresDetalleGrafica?.kpiRef;
         const serv = window.datosAsesoresDetalleGrafica?.servicios;
         const pillEl = document.getElementById('asesores-kpi-ref-pill');
@@ -579,7 +585,7 @@
                                     const ase = asesores[ctx.datasetIndex];
                                     const cant = conceptos[ctx.dataIndex]?.porAsesor?.[ase] || 0;
                                     const servAse = totalesServAse[ase] || 0;
-                                    return ` ${ctx.dataset.label}: ${ctx.parsed.x.toFixed(1)}% (${cant}/${servAse})`;
+                                    return ` ${ctx.dataset.label}: ${ctx.parsed.x.toFixed(1)}% (${cant} de ${servAse} servicios)`;
                                 }
                             }
                         }
@@ -693,9 +699,9 @@
                                 label: (ctx) => {
                                     const c = conceptos[ctx.dataIndex];
                                     if (!c) return '';
-                                    return c.meta > 0
-                                        ? `Alcance: ${((c.total / c.meta) * 100).toFixed(1)}% (${c.total}/${c.meta} · Dif: ${c.diferencia >= 0 ? '+' : ''}${c.diferencia})`
-                                        : `Vendidos: ${c.total} pz (Sin meta)`;
+                                    if (c.meta <= 0) return `Vendidas: ${c.total} unidades (Sin meta asignada)`;
+                                    const difTxt = c.diferencia >= 0 ? `Superó por +${c.diferencia}` : `Faltan ${Math.abs(c.diferencia)}`;
+                                    return `Alcance: ${((c.total / c.meta) * 100).toFixed(1)}% (${c.total} de ${c.meta} · ${difTxt})`;
                                 }
                             }
                         }
@@ -802,18 +808,18 @@
                                 const c = conceptos[ctx.dataIndex];
                                 const val = ctx.parsed.y || 0;
                                 const rol = ctx.dataset._rolKpi;
-                                if (rol === 'objetivo') return ` Objetivo: ${val} pz`;
+                                if (rol === 'objetivo') return ` Meta mensual: ${val} unidades`;
                                 if (rol === 'total') {
-                                    const dif = c.diferencia >= 0 ? `+${c.diferencia}` : `${c.diferencia}`;
-                                    return ` Total: ${val} pz (Dif: ${dif})`;
+                                    const difTxt = c.diferencia >= 0 ? `Superó por +${c.diferencia}` : `Faltan ${Math.abs(c.diferencia)}`;
+                                    return ` Total equipo: ${val} unidades (${difTxt})`;
                                 }
                                 const pctPart = c && c.total > 0 ? Math.round((val / c.total) * 100) : 0;
-                                return ` ${ctx.dataset.label}: ${val} pz (${pctPart}%)`;
+                                return ` ${ctx.dataset.label}: ${val} unidades (${pctPart}% del equipo)`;
                             },
                             afterLabel: (ctx) => {
                                 const c = conceptos[ctx.dataIndex];
                                 if (!c || c.meta <= 0 || ctx.dataset._rolKpi === 'objetivo') return '';
-                                return ` Meta: ${c.meta} pz · Alcance: ${((c.total / c.meta) * 100).toFixed(0)}%`;
+                                return ` Meta: ${c.meta} unidades · Alcance: ${((c.total / c.meta) * 100).toFixed(0)}%`;
                             }
                         }
                     }
@@ -845,6 +851,9 @@
         const PALETA = getPaleta();
         actualizarBotonesModoAsesores();
         const modo = window.modoGraficaAsesoresServ || 'asesor';
+        if (typeof window.actualizarAyudaGrafica === 'function') {
+            window.actualizarAyudaGrafica('ase_servicios', modo);
+        }
         const serv = window.datosAsesoresDetalleGrafica?.servicios;
         const pillEl = document.getElementById('asesores-servicios-pill');
         const stripEl = document.getElementById('asesores-servicios-strip');
@@ -975,14 +984,18 @@
                             ...TOOLTIP_BASE,
                             displayColors: false,
                             callbacks: {
-                                title: (items) => `Servicio ${labelsKm[items[0]?.dataIndex] || ''}`,
+                                title: (items) => {
+                                    const lbl = labelsKm[items[0]?.dataIndex] || '';
+                                    if (!lbl) return '';
+                                    return lbl === '100k+' ? 'Servicio de 100,000 km o más' : `Servicio de ${lbl.replace('k', ',000 km')}`;
+                                },
                                 label: (ctx) => {
                                     if (ctx.datasetIndex !== 0) return null;
                                     const val = ctx.parsed.y || 0;
                                     const pctMes = ((val / totalGlobal) * 100).toFixed(1);
-                                    const out = [`Total: ${val} serv. (${pctMes}% del mes)`];
+                                    const out = [`Total: ${val} servicios (${pctMes}% del mes)`];
                                     if (base10k > 0 && ctx.dataIndex > 0) {
-                                        out.push(`Retención vs 10k: ${((val / base10k) * 100).toFixed(0)}%`);
+                                        out.push(`Retención vs 10,000 km: ${((val / base10k) * 100).toFixed(0)}%`);
                                     }
                                     return out;
                                 }
@@ -1042,13 +1055,17 @@
                     tooltip: {
                         ...TOOLTIP_BASE,
                         callbacks: {
-                            title: (items) => `Servicio ${labelsKm[items[0]?.dataIndex] || ''}`,
+                            title: (items) => {
+                                const lbl = labelsKm[items[0]?.dataIndex] || '';
+                                if (!lbl) return '';
+                                return lbl === '100k+' ? 'Servicio de 100,000 km o más' : `Servicio de ${lbl.replace('k', ',000 km')}`;
+                            },
                             label: (ctx) => {
                                 const val = ctx.parsed.y || 0;
                                 if (ctx.dataset.type === 'line') {
-                                    return ` Total: ${val} (${((val / totalGlobal) * 100).toFixed(1)}%)`;
+                                    return ` Total taller: ${val} (${((val / totalGlobal) * 100).toFixed(1)}% del mes)`;
                                 }
-                                return ` ${ctx.dataset.label}: ${val}`;
+                                return ` ${ctx.dataset.label}: ${val} servicios`;
                             }
                         }
                     }
@@ -1130,7 +1147,7 @@
             { label: 'Servicio', data: asesores.map(a => a.servicio), backgroundColor: PALETA.negro, borderRadius: 5, maxBarThickness: 26 },
             { label: 'Diagnóstico', data: asesores.map(a => a.diagnostico), backgroundColor: '#2563eb', borderRadius: 5, maxBarThickness: 26 },
             { label: 'Reparación', data: asesores.map(a => a.reparacion), backgroundColor: '#059669', borderRadius: 5, maxBarThickness: 26 },
-            { label: 'Sleeping Over', data: asesores.map(a => a.sleeping), backgroundColor: '#d97706', borderRadius: 5, maxBarThickness: 26 }
+            { label: 'Sin entregar (Sleeping)', data: asesores.map(a => a.sleeping), backgroundColor: '#d97706', borderRadius: 5, maxBarThickness: 26 }
         ];
 
         const maxVal = Math.max(...datasetsRec.flatMap(d => d.data), 4);
@@ -1178,11 +1195,11 @@
                             label: (ctx) => {
                                 const a = asesores[ctx.dataIndex];
                                 const val = ctx.parsed.y || 0;
-                                if (ctx.dataset.label === 'Sleeping Over') {
-                                    return ` Sleeping Over: ${val} unidad(es) abiertas`;
+                                if (ctx.dataset.label.includes('Sleeping')) {
+                                    return ` Sin entregar de días previos (Sleeping Over): ${val} unidad${val === 1 ? '' : 'es'}`;
                                 }
                                 const pct = a && a.totalRecibidos > 0 ? Math.round((val / a.totalRecibidos) * 100) : 0;
-                                return ` ${ctx.dataset.label}: ${val} (${pct}% de ${a.totalRecibidos})`;
+                                return ` ${ctx.dataset.label}: ${val} autos (${pct}% de ${a.totalRecibidos} recibidos)`;
                             }
                         }
                     }
