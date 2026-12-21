@@ -28,14 +28,7 @@
                     <span class="action-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
                     </span>
-                    <span class="action-content" data-content="KPI Ejecutivo (30 Días)"></span>
-                </button>
-
-                <button type="button" class="action" data-view="rentabilidad">
-                    <span class="action-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                    </span>
-                    <span class="action-content" data-content="Rentabilidad"></span>
+                    <span class="action-content" data-content="KPI Ejecutivo y Rentabilidad"></span>
                 </button>
 
                 <button type="button" class="action" data-view="refacciones">
@@ -45,33 +38,20 @@
                     <span class="action-content" data-content="Refacciones"></span>
                 </button>
 
-                <button type="button" class="action" data-view="asesores">
+                <button type="button" class="action" data-view="asesores" style="position:relative;">
                     <span class="action-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                     </span>
-                    <span class="action-content" data-content="Asesores y Comisiones"></span>
-                </button>
-
-                <button type="button" class="action" data-view="ventas-perdidas" style="position:relative;">
-                    <span class="action-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
-                    </span>
                     <span id="badgeVpAdmin" class="badge-menu-rojo oculto">0</span>
-                    <span class="action-content" data-content="KPI Ventas Perdidas"></span>
+                    <span class="action-content" data-content="Asesores y Ventas Perdidas"></span>
                 </button>
 
-                <button type="button" class="action" data-view="citas">
+                <button type="button" class="action" data-view="citas" style="position:relative;">
                     <span class="action-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                     </span>
-                    <span class="action-content" data-content="Citas y Retención"></span>
-                </button>
-
-                <button type="button" class="action" data-view="prepiking">
-                    <span class="action-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                    </span>
-                    <span class="action-content" data-content="Prepiking"></span>
+                    <span id="badgeAuditoriaAdmin" class="badge-menu-rojo oculto">0</span>
+                    <span class="action-content" data-content="Citas, Prepiking y Auditoría"></span>
                 </button>
 
                 <button type="button" class="action" data-view="taller">
@@ -79,14 +59,6 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                     </span>
                     <span class="action-content" data-content="Taller"></span>
-                </button>
-
-                <button type="button" class="action" data-view="auditoria" style="position:relative;">
-                    <span class="action-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
-                    </span>
-                    <span id="badgeAuditoriaAdmin" class="badge-menu-rojo oculto">0</span>
-                    <span class="action-content" data-content="Auditoría Citas"></span>
                 </button>
 
                 <button type="button" class="action" data-view="psfu" style="position:relative;">
@@ -103,14 +75,6 @@
                     </span>
                     <span id="badgeLepaAdmin" class="badge-menu-rojo oculto">0</span>
                     <span class="action-content" data-content="Alertas LEPA"></span>
-                </button>
-
-                <button type="button" class="action" data-view="fallas" style="position:relative;">
-                    <span class="action-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                    </span>
-                    <span id="badgeFallasAdmin" class="badge-menu-rojo oculto">0</span>
-                    <span class="action-content" data-content="Reportes de Fallas"></span>
                 </button>
 
                 <button type="button" class="action" onclick="location.href='https://jefeindicadoresgc-hash.github.io/inicial-de-citas/'">
@@ -160,6 +124,97 @@
                 <button type="button" class="btn-oscuro" onclick="window.subirSnapshotMes()" title="Atajo: Ctrl + S">☁ Guardar Mes</button>
             </div>
         </header>
+        <div class="admin-subtabs-row" id="subtabsRowAdmin">
+            <nav class="admin-subtabs-bar" id="subtabsGrupoAdmin" aria-label="Subapartados del módulo"></nav>
+
+            <!-- Tira minimalista de KPIs de Citas (visible en el espacio derecho al entrar a Citas y Retención) -->
+            <div class="citas-top-strip oculto" id="citasTopStrip">
+                <div class="citas-kpi-pill-card" title="Citas programadas hasta hoy (sin Sin Cita ni días futuros)">
+                    <span class="ck-lbl">Total Citas</span>
+                    <div class="ck-row"><strong class="ck-val" id="taller-citas-tot">0</strong></div>
+                    <span class="ck-sub" id="citas-kpi-asist-sub">Rec: 0 (0%)</span>
+                </div>
+                <div class="citas-kpi-pill-card" title="Mantenimientos recibidos (Asistió Sí en Prepiking)">
+                    <span class="ck-lbl">Mant. Rec.</span>
+                    <div class="ck-row"><strong class="ck-val" id="citas-mant-recibidos">0</strong></div>
+                    <span class="ck-sub">Prepiking</span>
+                </div>
+                <div class="citas-kpi-pill-card" title="Mantenimientos facturados (Reporte de Asesores / Sábana) vs Meta">
+                    <span class="ck-lbl">Mant. Fact.</span>
+                    <div class="ck-row"><strong class="ck-val" id="citas-mant-facturados" style="color:var(--color-ok);">0</strong></div>
+                    <span class="ck-sub" id="citas-mant-fact-sub">0% meta</span>
+                </div>
+                <div class="citas-kpi-pill-card" title="Diagnósticos y Reparaciones recibidos (Asistió Sí)">
+                    <span class="ck-lbl">Diag. / Rep.</span>
+                    <div class="ck-row"><strong class="ck-val" id="citas-diag-rep">0</strong></div>
+                    <span class="ck-sub" id="citas-diag-rep-sub">D:0 · R:0</span>
+                </div>
+                <div class="citas-kpi-pill-card" title="Órdenes Normales facturadas vs Objetivo (configurable en ⚙)">
+                    <span class="ck-lbl">Órd. Norm.</span>
+                    <div class="ck-row"><strong class="ck-val" id="ret-ord-real">0</strong></div>
+                    <span class="ck-sub" id="ret-alcance-ord">0% meta</span>
+                </div>
+                <div class="citas-kpi-pill-card" title="Objetivo diario de mantenimientos y horas disponibles de taller (configurable en ⚙)">
+                    <span class="ck-lbl">Obj. Diario</span>
+                    <div class="ck-row"><strong class="ck-val" id="ret-obj-diario">0</strong></div>
+                    <span class="ck-sub" id="ret-hrs-disp">0 Hrs Disp.</span>
+                </div>
+                <div class="citas-kpi-pill-card citas-kpi-pill-noshow">
+                    <div class="ck-ns-left">
+                        <span class="ck-lbl">No Show</span>
+                        <div class="ck-row">
+                            <strong class="ck-val" id="taller-noshow-tot" style="color:var(--color-error);">0</strong>
+                            <span id="citas-noshow-pct-pill" class="kpi-pct-pill pct-ok">0.0%</span>
+                        </div>
+                    </div>
+                    <div class="ck-ns-chips">
+                        <button type="button" class="citas-mini-chip chip-ok" onclick="window.mostrarDetalleCitas('reagendadas')" title="Ver citas reagendadas">Reag. <strong id="taller-reagendadas">0</strong></button>
+                        <button type="button" class="citas-mini-chip chip-err" onclick="window.mostrarDetalleCitas('perdidas')" title="Ver citas perdidas">Perd. <strong id="taller-perdidas">0</strong></button>
+                    </div>
+                </div>
+                <div class="citas-top-actions">
+                    <select id="select-dia-citas" class="admin-select citas-select-sm" title="Filtrar por día del mes"><option value="ALL">Mes completo</option></select>
+                    <button type="button" class="btn-pildora citas-app-btn" onclick="window.open('https://jefeindicadoresgc-hash.github.io/inicial-de-citas/', '_blank')" title="Abrir App de Citas">App Citas ⭧</button>
+                </div>
+            </div>
+
+            <!-- Tira minimalista de KPIs de Prepiking (visible junto a las subpestañas al entrar a Prepiking) -->
+            <div class="citas-top-strip oculto" id="prepTopStrip">
+                <button type="button" class="citas-kpi-pill-card prep-kpi-pill kpi-activo" id="kpiPrepikingTotal" data-prep-filter="all" title="Ver todas las unidades">
+                    <span class="ck-lbl">Lista</span>
+                    <div class="ck-row"><strong class="ck-val" id="prep-tot">0</strong></div>
+                    <span class="ck-sub">Todas</span>
+                </button>
+                <button type="button" class="citas-kpi-pill-card prep-kpi-pill" id="kpiPrepikingCitas" data-prep-filter="citas" title="Filtrar Con Cita">
+                    <span class="ck-lbl">Con Cita</span>
+                    <div class="ck-row"><strong class="ck-val" id="prep-citas">0</strong></div>
+                    <span class="ck-sub">Programadas</span>
+                </button>
+                <button type="button" class="citas-kpi-pill-card prep-kpi-pill" id="kpiPrepikingExtras" data-prep-filter="extras" title="Filtrar Sin Cita y Garantía">
+                    <span class="ck-lbl">Sin Cita / Gar.</span>
+                    <div class="ck-row"><strong class="ck-val" id="prep-extras" style="color:var(--color-alerta);">0</strong></div>
+                    <span class="ck-sub">G:<strong id="prep-extras-gar">0</strong> · SC:<strong id="prep-extras-sc">0</strong></span>
+                </button>
+                <button type="button" class="citas-kpi-pill-card prep-kpi-pill" id="kpiPrepikingAsist" data-prep-filter="asistieron" title="Filtrar los que asistieron">
+                    <span class="ck-lbl">Asistieron</span>
+                    <div class="ck-row"><strong class="ck-val" id="prep-asist" style="color:var(--color-ok);">0</strong></div>
+                    <span class="ck-sub" id="prep-asist-sub">0% asist.</span>
+                </button>
+                <button type="button" class="citas-kpi-pill-card prep-kpi-pill citas-kpi-pill-noshow" id="kpiPrepikingNoShow" data-prep-filter="noshow" title="Filtrar Solo No Show">
+                    <div class="ck-ns-left">
+                        <span class="ck-lbl">No Show</span>
+                        <div class="ck-row">
+                            <strong class="ck-val" id="prep-noshow" style="color:var(--color-error);">0</strong>
+                            <span id="prep-noshow-pct" class="kpi-pct-pill pct-ok">0%</span>
+                        </div>
+                    </div>
+                    <div class="ck-ns-chips" style="text-align:right; font-size:0.64rem; color:var(--texto-secundario); line-height:1.35;">
+                        <div>Reag: <strong id="prep-noshow-reag" style="color:var(--color-ok);">0</strong></div>
+                        <div>Perd: <strong id="prep-noshow-noreag" style="color:var(--color-error);">0</strong></div>
+                    </div>
+                </button>
+            </div>
+        </div>
         <!-- #endregion -->
 
         <!-- #region 2.2 VISTA 1: KPI EJECUTIVO (ENFOQUE 30 DÍAS) -->
@@ -187,7 +242,63 @@
                 </div>
             </div>
 
-            <div class="admin-grid-2">
+            <!-- Panel compacto de Sleeping Over (Solo unidades que siguen en taller >= 1 día) -->
+            <div class="tarjeta-panel dash-sleep-card" id="dashSleepCard">
+                <div class="sleep-tablas-head">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <h3 class="panel-subtitulo" style="margin:0;">🔴 Siguen en Taller (Sleeping Over · ≥ 1 día)</h3>
+                        <span id="dash-sleep-resumen-pill" class="status-pill">Sincronizando...</span>
+                    </div>
+                    <span style="font-size:0.71rem; color:var(--texto-secundario);">Clic en la unidad o cliente para ver a qué llegó</span>
+                </div>
+                <div class="admin-grid-2" id="dashSleepGrid" style="margin-top:10px;">
+                    <div class="sleep-subpanel">
+                        <div class="sleep-subpanel-head">
+                            <strong>🔧 Mantenimientos en Taller</strong>
+                            <span id="pill-dash-sleep-mant" class="status-pill">0 uds</span>
+                        </div>
+                        <div class="tabla-scroll" style="max-height:195px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:left;">Vehículo / Placas</th>
+                                        <th style="text-align:left;">Cliente / Asesor</th>
+                                        <th>Ingreso</th>
+                                        <th>Días</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-dash-sleep-mant">
+                                    <tr><td colspan="4" style="padding:12px; color:var(--texto-secundario);">Sin mantenimientos rezagados hoy.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="sleep-subpanel">
+                        <div class="sleep-subpanel-head">
+                            <strong>🛠️ Reparaciones y Diagnósticos en Taller</strong>
+                            <span id="pill-dash-sleep-diagrep" class="status-pill">0 uds</span>
+                        </div>
+                        <div class="tabla-scroll" style="max-height:195px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:left;">Vehículo / Placas</th>
+                                        <th style="text-align:left;">Cliente / Asesor</th>
+                                        <th>Ingreso</th>
+                                        <th>Días</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-dash-sleep-diagrep">
+                                    <tr><td colspan="4" style="padding:12px; color:var(--texto-secundario);">Sin reparaciones/diagnósticos rezagados hoy.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-grid-2 dash-charts-loading" id="dashGraficasGrid">
                 <div class="admin-chart-card">
                     <div class="admin-chart-head">
                         <h3>Termómetro de Avance vs. Día de Hoy (%)</h3>
@@ -1100,166 +1211,192 @@
 
         <!-- #region 2.6 VISTA 5: CITAS Y RETENCIÓN -->
         <section id="vista-citas" class="oculto">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <label for="select-dia-citas" style="font-size:0.78rem; font-weight:700; text-transform:uppercase;">Filtrar Día:</label>
-                    <select id="select-dia-citas" class="admin-select"><option value="ALL">Mes completo</option></select>
-                </div>
-                <button type="button" class="btn-pildora" onclick="window.open('https://jefeindicadoresgc-hash.github.io/inicial-de-citas/', '_blank')">Abrir App Citas ⭧</button>
-            </div>
-
-            <div class="admin-grid-4">
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">Total Citas</div><div class="admin-kpi-val" id="taller-citas-tot">0</div></div>
-                <div class="admin-kpi-box"><div class="admin-kpi-lbl">No Show</div><div class="admin-kpi-val" id="taller-noshow-tot" style="color:var(--color-error);">0</div></div>
-                <div class="admin-kpi-box clickable" onclick="window.mostrarDetalleCitas('reagendadas')"><div class="admin-kpi-lbl">Reagendadas (Ver detalle)</div><div class="admin-kpi-val" id="taller-reagendadas" style="color:var(--color-ok);">0</div></div>
-                <div class="admin-kpi-box clickable" onclick="window.mostrarDetalleCitas('perdidas')"><div class="admin-kpi-lbl">Perdidas (Ver detalle)</div><div class="admin-kpi-val" id="taller-perdidas" style="color:var(--color-error);">0</div></div>
-            </div>
-
-            <div class="admin-chart-card" style="margin-bottom:16px;">
-                <div class="admin-chart-head">
-                    <h3>Control de Citas Diarias (Rango ideal: 8 a 16)</h3>
-                    <span id="citas-promedio-pill" class="status-pill">Promedio: 0.0 / día</span>
-                </div>
-                <div class="chart-help-bar" data-chart-help="citas_diarias"></div>
-                <div class="admin-chart-canvas-wrap" style="height:260px;">
-                    <canvas id="chartCitasDiarias"></canvas>
-                </div>
-            </div>
-
-            <div class="admin-chart-card" style="margin-bottom:16px;">
-                <div class="admin-chart-head">
-                    <h3>Clientes que No Asistieron (No Show Diario)</h3>
-                    <span id="noshow-promedio-pill" class="status-pill">Promedio: 0.0 / día</span>
-                </div>
-                <div class="chart-help-bar" data-chart-help="noshow_diarios"></div>
-                <div class="admin-chart-canvas-wrap" style="height:220px;">
-                    <canvas id="chartNoShowDiarios"></canvas>
-                </div>
-            </div>
-
-            <div class="admin-chart-card" style="margin-bottom:16px;">
-                <div class="admin-chart-head">
-                    <h3>Autos sin Entregar de un Día a Otro (Sleeping Over)</h3>
-                    <span id="sleeping-total-pill" class="status-pill">Total rezago mes: 0</span>
-                </div>
-                <div class="chart-help-bar" data-chart-help="sleeping_diarios"></div>
-                <div class="admin-chart-canvas-wrap" style="height:230px;">
-                    <canvas id="chartSleepingDiarios"></canvas>
-                </div>
-            </div>
-
-            <div class="admin-grid-2">
-                <div class="tarjeta-panel">
-                    <h3 class="panel-subtitulo">Motivos de No Show</h3>
-                    <div id="taller-motivos-container" class="tabla-scroll"></div>
-                </div>
-                <div class="tarjeta-panel">
-                    <h3 class="panel-subtitulo">Retención y Capacidad</h3>
-                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:10px;">
-                        <div><label class="portal-etiqueta" style="margin-top:0;">Días L-V</label><input type="number" id="ret-dias-lv" class="admin-input" style="width:100%;" value="22" onchange="window.calcularRetencion(); window.calcularRentabilidad();"></div>
-                        <div><label class="portal-etiqueta" style="margin-top:0;">Días Sáb</label><input type="number" id="ret-dias-sab" class="admin-input" style="width:100%;" value="4" onchange="window.calcularRetencion(); window.calcularRentabilidad();"></div>
-                        <div><label class="portal-etiqueta" style="margin-top:0;">Técnicos</label><input type="number" id="ret-tecnicos" class="admin-input" style="width:100%;" value="5" onchange="window.calcularRetencion()"></div>
+            <!-- Fila 1 en 2 columnas: Control de Citas Diarias + No Show Diario (%) -->
+            <div class="admin-grid-2" style="margin-bottom:14px;">
+                <div class="admin-chart-card">
+                    <div class="admin-chart-head citas-chart-head-wrap">
+                        <h3 id="titulo-citas-diarias" style="margin:0;">Control de Citas Diarias</h3>
+                        <div class="citas-filtros-wrap">
+                            <button type="button" id="btnFiltrosCitasGraf" class="btn-pildora citas-filtros-trigger" title="Filtrar periodo, tipo de servicio y ajustar rango ideal">
+                                <span id="lblFiltrosCitasGraf">⚙ Mes completo · Todos</span>
+                                <span style="font-size:0.65rem; opacity:0.75;">▾</span>
+                            </button>
+                            <div id="popoverFiltrosCitasGraf" class="citas-filtros-popover oculto" role="dialog" aria-label="Filtros y rango ideal de citas">
+                                <div class="cfp-group">
+                                    <label class="cfp-lbl" for="select-semana-citas-graf">Periodo (Mes / Semana)</label>
+                                    <select id="select-semana-citas-graf" class="admin-select cfp-select">
+                                        <option value="ALL">Mes completo</option>
+                                    </select>
+                                </div>
+                                <div class="cfp-group">
+                                    <label class="cfp-lbl" for="select-tipo-citas-graf">Tipo de servicio (todas las gráficas)</label>
+                                    <select id="select-tipo-citas-graf" class="admin-select cfp-select">
+                                        <option value="todos">Todos los servicios</option>
+                                        <option value="mantenimiento">Solo Mantenimientos</option>
+                                        <option value="diag_rep">Reparación y Diagnóstico</option>
+                                    </select>
+                                </div>
+                                <div class="cfp-group">
+                                    <label class="cfp-lbl">Rango ideal diario (Citas)</label>
+                                    <div class="cfp-rango-row">
+                                        <span>Mín</span>
+                                        <input type="number" id="input-citas-lci" class="citas-rango-inp" value="8" min="0" max="99" aria-label="Rango ideal mínimo">
+                                        <span>—</span>
+                                        <span>Máx</span>
+                                        <input type="number" id="input-citas-lcs" class="citas-rango-inp" value="16" min="1" max="99" aria-label="Rango ideal máximo">
+                                    </div>
+                                </div>
+                                <div class="cfp-divider"></div>
+                                <div class="cfp-group">
+                                    <label class="cfp-lbl">Retención y Capacidad (Metas)</label>
+                                    <div class="cfp-cap-grid">
+                                        <label class="cfp-cap-item"><span>Días L-V</span><input type="number" id="ret-dias-lv" class="citas-rango-inp" value="22" min="1" max="31" onchange="window.calcularRetencion(); window.calcularRentabilidad();"></label>
+                                        <label class="cfp-cap-item"><span>Días Sáb</span><input type="number" id="ret-dias-sab" class="citas-rango-inp" value="4" min="0" max="6" onchange="window.calcularRetencion(); window.calcularRentabilidad();"></label>
+                                        <label class="cfp-cap-item"><span>Técnicos</span><input type="number" id="ret-tecnicos" class="citas-rango-inp" value="5" min="1" max="40" onchange="window.calcularRetencion()"></label>
+                                    </div>
+                                    <div class="cfp-cap-grid-2">
+                                        <label class="cfp-cap-item"><span>Obj. Mant.</span><input type="number" id="ret-obj-mant" class="citas-rango-inp cfp-inp-wide" value="300" step="10" min="0" onchange="window.calcularRetencion()"></label>
+                                        <label class="cfp-cap-item"><span>Obj. Órd.</span><input type="number" id="ret-obj-ord" class="citas-rango-inp cfp-inp-wide" value="250" step="10" min="0" onchange="window.calcularRetencion()"></label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-                        <div><label class="portal-etiqueta" style="margin-top:0;">Obj. Mantenimientos</label><input type="number" id="ret-obj-mant" class="admin-input" style="width:100%;" value="300" step="10" onchange="window.calcularRetencion()"></div>
-                        <div><label class="portal-etiqueta" style="margin-top:0;">Obj. Órd. Normales</label><input type="number" id="ret-obj-ord" class="admin-input" style="width:100%;" value="250" step="10" onchange="window.calcularRetencion()"></div>
+                    <div class="chart-help-bar" data-chart-help="citas_diarias"></div>
+                    <div class="admin-chart-canvas-wrap" style="height:248px;">
+                        <canvas id="chartCitasDiarias"></canvas>
                     </div>
-                    <div class="admin-grid-4" style="margin-bottom:0;">
-                        <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;"><div class="admin-kpi-lbl">Mant. Reales</div><div class="admin-kpi-val" id="ret-mant-real">0</div><div class="admin-kpi-sub" id="ret-alcance-mant">0%</div></div>
-                        <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;"><div class="admin-kpi-lbl">Órd. Normales</div><div class="admin-kpi-val" id="ret-ord-real">0</div><div class="admin-kpi-sub" id="ret-alcance-ord">0%</div></div>
-                        <div class="admin-kpi-box" style="background:var(--fondo-pagina); box-shadow:none;"><div class="admin-kpi-lbl">Obj. Diario</div><div class="admin-kpi-val" id="ret-obj-diario">0</div><div class="admin-kpi-sub" id="ret-hrs-disp">0 Hrs</div></div>
+                </div>
+
+                <div class="admin-chart-card">
+                    <div class="admin-chart-head">
+                        <h3 id="titulo-noshow-diarios" style="margin:0;">No Show Diario (%)</h3>
+                        <span id="noshow-promedio-pill" class="status-pill">Prom: 0.0%</span>
+                    </div>
+                    <div id="noshow-dias-semana-strip" class="noshow-dias-strip" aria-label="Promedio de No Show por día de la semana"></div>
+                    <div class="chart-help-bar" data-chart-help="noshow_diarios"></div>
+                    <div class="admin-chart-canvas-wrap" style="height:218px;">
+                        <canvas id="chartNoShowDiarios"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fila 2 en 2 columnas: Sleeping Over (por día/tipo) + Gráfica Motivos de No Show (Reagendados vs Perdidos) -->
+            <div class="admin-grid-2" style="margin-bottom:14px;">
+                <div class="admin-chart-card">
+                    <div class="admin-chart-head">
+                        <h3 id="titulo-sleeping-diarios" style="margin:0;">Autos sin Entregar (Sleeping Over)</h3>
+                        <span id="sleeping-total-pill" class="status-pill">Abiertos: 0 · Prom: 0.0 d</span>
+                    </div>
+                    <div class="chart-help-bar" data-chart-help="sleeping_diarios"></div>
+                    <div class="admin-chart-canvas-wrap" style="height:230px;">
+                        <canvas id="chartSleepingDiarios"></canvas>
+                    </div>
+                </div>
+
+                <div class="admin-chart-card">
+                    <div class="admin-chart-head">
+                        <h3 id="titulo-motivos-noshow" style="margin:0;">Motivos de No Show (Reagendados vs. Perdidos)</h3>
+                        <span id="motivos-reag-pill" class="status-pill">Reagendados: 0 de 0 (0%)</span>
+                    </div>
+                    <div class="chart-help-bar" data-chart-help="motivos_noshow"></div>
+                    <div class="admin-chart-canvas-wrap" style="height:230px;">
+                        <canvas id="chartMotivosNoShow"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fila 3: 2 Tablas Exclusivas de Sleeping Over (Solo unidades que siguen en taller) -->
+            <div class="tarjeta-panel">
+                <div class="sleep-tablas-head">
+                    <div>
+                        <h3 class="panel-subtitulo" style="margin:0;">🔴 Siguen en Taller (Sleeping Over · ≥ 1 día)</h3>
+                        <div style="font-size:0.72rem; color:var(--texto-secundario); margin-top:2px;">Solo unidades actualmente abiertas en taller. Da clic en el vehículo o cliente para ver a qué llegó.</div>
+                    </div>
+                    <span id="citas-sleep-resumen-pill" class="status-pill">0 en taller hoy</span>
+                </div>
+
+                <div class="admin-grid-2" style="margin-top:12px;">
+                    <div class="sleep-subpanel">
+                        <div class="sleep-subpanel-head">
+                            <strong>🔧 Exclusiva · Mantenimientos</strong>
+                            <span id="pill-sleep-mant" class="status-pill">0 uds · Prom: 0.0 d</span>
+                        </div>
+                        <div class="tabla-scroll" style="max-height:255px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:left;">Vehículo / Placas</th>
+                                        <th style="text-align:left;">Cliente / Asesor</th>
+                                        <th>Ingreso</th>
+                                        <th>Días</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-sleep-mant">
+                                    <tr><td colspan="4" style="padding:14px; color:var(--texto-secundario);">Sin mantenimientos en taller (≥ 1 día).</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="sleep-subpanel">
+                        <div class="sleep-subpanel-head">
+                            <strong>🛠️ Exclusiva · Reparaciones y Diagnósticos</strong>
+                            <span id="pill-sleep-diagrep" class="status-pill">0 uds · Prom: 0.0 d</span>
+                        </div>
+                        <div class="tabla-scroll" style="max-height:255px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="text-align:left;">Vehículo / Placas</th>
+                                        <th style="text-align:left;">Cliente / Asesor</th>
+                                        <th>Ingreso</th>
+                                        <th>Días</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-sleep-diagrep">
+                                    <tr><td colspan="4" style="padding:14px; color:var(--texto-secundario);">Sin reparaciones/diagnósticos en taller (≥ 1 día).</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
         </section>
         <!-- #endregion -->
 
-        <!-- #region 2.6b VISTA 5B: PREPIKING (EN VIVO) -->
+        <!-- #region 2.6b VISTA 5B: PREPIKING (MINIMALISTA EN VIVO) -->
         <section id="vista-prepiking" class="oculto">
-            <div class="tarjeta-panel" style="margin-bottom:14px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <label for="prepiking-fecha" style="font-size:0.78rem; font-weight:700; text-transform:uppercase;">Fecha:</label>
-                        <input type="date" id="prepiking-fecha" class="admin-input">
-                        <button type="button" id="btnPrepikingHoy" class="btn-pildora">Hoy</button>
-                        <button type="button" id="btnPrepikingManana" class="btn-pildora">Próximo día</button>
-                        <button type="button" id="btnPrepikingMes" class="btn-pildora">Todo el mes</button>
-                        <button type="button" id="btnPrepikingNoShow" class="btn-pildora">Solo No Show</button>
-                    </div>
-                    <input type="text" id="prepiking-buscar" class="admin-input" placeholder="Buscar folio, cliente, placas..." style="width:240px;">
+            <div class="prep-toolbar-slim">
+                <div class="prep-toolbar-izq">
+                    <input type="date" id="prepiking-fecha" class="admin-input prep-inp-sm" aria-label="Fecha Prepiking">
+                    <button type="button" id="btnPrepikingHoy" class="btn-pildora prep-btn-sm">Hoy</button>
+                    <button type="button" id="btnPrepikingManana" class="btn-pildora prep-btn-sm">Próximo día</button>
+                    <button type="button" id="btnPrepikingMes" class="btn-pildora prep-btn-sm">Mes</button>
+                    <button type="button" id="btnPrepikingNoShow" class="btn-pildora prep-btn-sm">No Show</button>
+                    <button type="button" id="btnPrepikingReincidentes" class="btn-pildora prep-btn-sm" title="Ver reincidentes y regresos tras No Show (mes ± 15d)">Alertas (0)</button>
+                    <span id="prep-analisis-resumen" class="prep-alerta-inline"></span>
                 </div>
+                <input type="text" id="prepiking-buscar" class="admin-input prep-inp-sm" placeholder="Buscar folio, cliente, placas..." style="width:215px;">
             </div>
 
-            <div class="admin-grid-4">
-                <div class="admin-kpi-box clickable kpi-activo" id="kpiPrepikingTotal" data-prep-filter="all" title="Clic para mostrar todas las unidades">
-                    <div class="admin-kpi-lbl">Unidades en Lista</div>
-                    <div class="admin-kpi-val" id="prep-tot">0</div>
-                    <div class="admin-kpi-sub">Ver todas</div>
-                </div>
-                <div class="admin-kpi-box clickable" id="kpiPrepikingCitas" data-prep-filter="citas" title="Clic para filtrar Con Cita">
-                    <div class="admin-kpi-lbl">Con Cita</div>
-                    <div class="admin-kpi-val" id="prep-citas">0</div>
-                    <div class="admin-kpi-sub">Clic para filtrar</div>
-                </div>
-                <div class="admin-kpi-box clickable kpi-split" id="kpiPrepikingExtras" data-prep-filter="extras" title="Clic para filtrar Sin Cita y Garantía">
-                    <div class="kpi-split-izq">
-                        <div class="admin-kpi-lbl">Sin Cita / Garantía</div>
-                        <div class="admin-kpi-val" id="prep-extras" style="color:var(--color-alerta);">0</div>
-                    </div>
-                    <ul class="kpi-mini-lista">
-                        <li>Garantías: <strong id="prep-extras-gar">0</strong></li>
-                        <li>Sin cita: <strong id="prep-extras-sc">0</strong></li>
-                    </ul>
-                </div>
-                <div class="admin-kpi-box clickable" id="kpiPrepikingAsist" data-prep-filter="asistieron" title="Clic para filtrar los que asistieron">
-                    <div class="admin-kpi-lbl">Asistieron</div>
-                    <div class="admin-kpi-val" id="prep-asist" style="color:var(--color-ok);">0</div>
-                    <div class="admin-kpi-sub" id="prep-asist-sub">0% de asistencia</div>
-                </div>
-                <div class="admin-kpi-box clickable kpi-split" id="kpiPrepikingNoShow" data-prep-filter="noshow" title="Clic para filtrar Solo No Show">
-                    <div class="kpi-split-izq">
-                        <div class="admin-kpi-lbl">No Show</div>
-                        <div class="admin-kpi-val" style="color:var(--color-error);">
-                            <span id="prep-noshow">0</span><span id="prep-noshow-pct" class="kpi-pct-pill pct-ok">0%</span>
-                        </div>
-                    </div>
-                    <ul class="kpi-mini-lista">
-                        <li><span id="prep-noshow-pct-lbl">0% del día</span></li>
-                        <li>Reagendados: <strong id="prep-noshow-reag" style="color:var(--color-ok);">0</strong></li>
-                        <li>No reag.: <strong id="prep-noshow-noreag" style="color:var(--color-error);">0</strong></li>
-                    </ul>
-                </div>
-            </div>
-
-            <div class="prep-analisis-bar" id="prep-analisis-bar">
-                <div class="prep-analisis-meta" id="prep-analisis-resumen">
-                    <span class="status-pill">Análisis No Show (mes ± 15 días)</span>
-                    <span>Sin reincidencias detectadas en este filtro.</span>
-                </div>
-                <button type="button" id="btnPrepikingReincidentes" class="btn-pildora">Alertas No Show (0)</button>
-            </div>
-
-            <div class="tarjeta-panel">
+            <div class="tarjeta-panel prep-table-card">
                 <div class="tabla-scroll">
-                    <table id="tabla-prepiking-admin">
+                    <table id="tabla-prepiking-admin" class="prep-table-compact">
                         <thead>
                             <tr>
-                                <th>Folio</th>
-                                <th>Fecha</th>
                                 <th>Hora</th>
                                 <th style="text-align:left;">Asesor</th>
                                 <th>Ingreso</th>
                                 <th style="text-align:left;">Cliente</th>
-                                <th>Vehículo</th>
-                                <th>Placas</th>
+                                <th style="text-align:left;">Vehículo</th>
                                 <th style="text-align:left;">Servicio</th>
                                 <th>Refacciones</th>
-                                <th>Asistió</th>
-                                <th>Seguimiento No Show</th>
+                                <th>Asistencia / Seg.</th>
                             </tr>
                         </thead>
                         <tbody id="tbody-prepiking-admin">
-                            <tr><td colspan="12" style="padding:20px; color:var(--texto-secundario);">Cargando Prepiking...</td></tr>
+                            <tr><td colspan="8" style="padding:18px; color:var(--texto-secundario);">Cargando Prepiking...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -1363,22 +1500,6 @@
                     </div>
                 </div>
                 <div id="taller-detalle-container" class="tabla-scroll" style="max-height:420px;"></div>
-            </div>
-        </section>
-        <!-- #endregion -->
-
-        <!-- #region 2.8 VISTA 7: REPORTES DE FALLAS -->
-        <section id="vista-fallas" class="oculto">
-            <div class="tarjeta-panel">
-                <h3 class="panel-subtitulo">Bandeja de Reportes de Fallas (Asesores y Citas)</h3>
-                <div class="tabla-scroll">
-                    <table>
-                        <thead><tr><th>Fecha</th><th>Reportó</th><th>Apartado</th><th style="text-align:left;">Descripción</th><th>Acción</th></tr></thead>
-                        <tbody id="tbody-fallas-admin">
-                            <tr><td colspan="5" style="padding:20px; color:var(--texto-secundario);">Sin reportes pendientes.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
             </div>
         </section>
         <!-- #endregion -->
@@ -1769,6 +1890,27 @@
             </div>
             <div id="vp-modal-piezas" style="background:var(--fondo-pagina); border:1px solid var(--borde-suave); border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:0.82rem;"></div>
             <div id="vp-modal-notas" style="max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+    </div>
+
+    <div id="unidad-detalle-modal" class="fondo-modal" onclick="if(event.target === this) this.style.display='none'">
+        <div class="caja-modal" style="max-width:560px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
+                <div>
+                    <h3 id="unidad-modal-titulo" style="margin:0; font-size:1.18rem;">Detalle de la Unidad</h3>
+                    <div id="unidad-modal-sub" style="font-size:0.76rem; color:var(--texto-secundario); margin-top:3px;"></div>
+                </div>
+                <button type="button" class="btn-pildora" onclick="document.getElementById('unidad-detalle-modal').style.display='none'">✕</button>
+            </div>
+            <div id="unidad-modal-meta" class="unidad-modal-meta-grid"></div>
+            <div class="unidad-modal-bloque">
+                <div class="unidad-modal-lbl">A qué llegó (Servicio / Motivo)</div>
+                <div id="unidad-modal-servicio" class="unidad-modal-texto"></div>
+            </div>
+            <div id="unidad-modal-obs-wrap" class="unidad-modal-bloque oculto">
+                <div class="unidad-modal-lbl">Comentarios / Seguimiento</div>
+                <div id="unidad-modal-obs" class="unidad-modal-texto"></div>
+            </div>
         </div>
     </div>
 

@@ -87,18 +87,86 @@ window.escapeHTML = function (texto) {
 
 // #region 2. INTERFAZ, NAVEGACIÓN BLINDADA, CAJÓN Y TOAST
 const titulosAdmin = {
-    dashboard: "KPI Ejecutivo · Hyundai Coatzacoalcos",
-    rentabilidad: "Rentabilidad · Hyundai Coatzacoalcos",
+    dashboard: "KPI Ejecutivo y Rentabilidad · Hyundai Coatzacoalcos",
+    rentabilidad: "KPI Ejecutivo y Rentabilidad · Hyundai Coatzacoalcos",
     refacciones: "Refacciones · Hyundai Coatzacoalcos",
-    asesores: "Asesores y Comisiones · Hyundai Coatzacoalcos",
-    "ventas-perdidas": "KPI Ventas Perdidas · Hyundai Coatzacoalcos",
-    citas: "Citas y Retención · Hyundai Coatzacoalcos",
-    prepiking: "Prepiking · Hyundai Coatzacoalcos",
+    asesores: "Asesores y Ventas Perdidas · Hyundai Coatzacoalcos",
+    "ventas-perdidas": "Asesores y Ventas Perdidas · Hyundai Coatzacoalcos",
+    citas: "Citas, Prepiking y Auditoría · Hyundai Coatzacoalcos",
+    prepiking: "Citas, Prepiking y Auditoría · Hyundai Coatzacoalcos",
+    auditoria: "Citas, Prepiking y Auditoría · Hyundai Coatzacoalcos",
     taller: "Taller · Hyundai Coatzacoalcos",
-    auditoria: "Auditoría Citas · Hyundai Coatzacoalcos",
-    psfu: "PSFU · Hyundai Coatzacoalcos",
-    fallas: "Reportes de Fallas · Hyundai Coatzacoalcos"
+    psfu: "PSFU · Hyundai Coatzacoalcos"
 };
+
+const GRUPOS_ADMIN = {
+    dashboard: {
+        sidebarView: 'dashboard',
+        tabs: [
+            { view: 'dashboard', label: 'KPI Ejecutivo (30 Días)' },
+            { view: 'rentabilidad', label: 'Rentabilidad' }
+        ]
+    },
+    asesores: {
+        sidebarView: 'asesores',
+        tabs: [
+            { view: 'asesores', label: 'Asesores y Comisiones' },
+            { view: 'ventas-perdidas', label: 'Ventas Perdidas', badgeSource: 'badgeVpAdmin' }
+        ]
+    },
+    citas: {
+        sidebarView: 'citas',
+        tabs: [
+            { view: 'citas', label: 'Citas y Retención' },
+            { view: 'prepiking', label: 'Prepiking' },
+            { view: 'auditoria', label: 'Auditoría Citas', badgeSource: 'badgeAuditoriaAdmin' }
+        ]
+    }
+};
+
+const VISTA_A_GRUPO = {
+    dashboard: 'dashboard',
+    rentabilidad: 'dashboard',
+    asesores: 'asesores',
+    'ventas-perdidas': 'asesores',
+    citas: 'citas',
+    prepiking: 'citas',
+    auditoria: 'citas'
+};
+
+function renderizarSubtabsGrupo(vista) {
+    const bar = document.getElementById('subtabsGrupoAdmin');
+    if (!bar) return;
+    const grupoKey = VISTA_A_GRUPO[vista];
+    const grupo = grupoKey ? GRUPOS_ADMIN[grupoKey] : null;
+    if (!grupo) {
+        bar.innerHTML = '';
+        bar.classList.add('oculto');
+        return;
+    }
+
+    bar.classList.remove('oculto');
+    bar.innerHTML = grupo.tabs.map(tab => {
+        const activa = tab.view === vista ? 'activa' : '';
+        let badgeHtml = '';
+        if (tab.badgeSource) {
+            const src = document.getElementById(tab.badgeSource);
+            const txt = src && !src.classList.contains('oculto') ? src.textContent.trim() : '';
+            badgeHtml = `<span class="admin-subtab-badge ${txt && txt !== '0' ? '' : 'oculto'}" data-badge-mirror="${tab.badgeSource}">${window.escapeHTML(txt || '0')}</span>`;
+        }
+        return `<button type="button" class="admin-subtab-btn ${activa}" data-subview="${tab.view}"><span>${tab.label}</span>${badgeHtml}</button>`;
+    }).join('');
+}
+
+function sincronizarBadgesSubtabs() {
+    document.querySelectorAll('[data-badge-mirror]').forEach(el => {
+        const src = document.getElementById(el.dataset.badgeMirror);
+        if (!src) return;
+        const ocultar = src.classList.contains('oculto') || !src.textContent.trim() || src.textContent.trim() === '0';
+        el.textContent = src.textContent.trim() || '0';
+        el.classList.toggle('oculto', ocultar);
+    });
+}
 
 let toastTimer = null;
 window.mostrarToast = function (mensaje) {
@@ -124,8 +192,11 @@ window.cambiarVistaAdmin = function (vista) {
     if (!vista) return;
     window.vistaAdminActual = vista;
 
+    const grupoKey = VISTA_A_GRUPO[vista];
+    const sidebarActivo = grupoKey ? GRUPOS_ADMIN[grupoKey].sidebarView : vista;
+
     document.querySelectorAll('.action[data-view]').forEach(btn => {
-        btn.classList.toggle('activa', btn.dataset.view === vista);
+        btn.classList.toggle('activa', btn.dataset.view === sidebarActivo);
     });
 
     document.querySelectorAll('section[id^="vista-"]').forEach(sec => {
@@ -135,11 +206,16 @@ window.cambiarVistaAdmin = function (vista) {
     const target = document.getElementById(`vista-${vista}`);
     if (target) target.classList.remove('oculto');
 
+    renderizarSubtabsGrupo(vista);
+    document.getElementById('citasTopStrip')?.classList.toggle('oculto', vista !== 'citas');
+    document.getElementById('prepTopStrip')?.classList.toggle('oculto', vista !== 'prepiking');
+
     const tituloEl = document.getElementById('tituloAdmin');
     if (tituloEl) tituloEl.innerText = titulosAdmin[vista] || "Administrador KPI";
 
-    if (vista === 'dashboard' && typeof window.actualizarGraficas === 'function') {
-        setTimeout(() => window.actualizarGraficas(true), 60);
+    if (vista === 'dashboard') {
+        if (typeof window.renderizarTablasSleepingOver === 'function') window.renderizarTablasSleepingOver();
+        if (typeof window.actualizarGraficas === 'function') setTimeout(() => window.actualizarGraficas(true), 60);
     }
     if (vista === 'rentabilidad' && typeof window.dibujarGraficaRentabilidad === 'function') {
         setTimeout(() => window.dibujarGraficaRentabilidad(), 60);
@@ -152,6 +228,7 @@ window.cambiarVistaAdmin = function (vista) {
             if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
             if (typeof window.dibujarGraficaNoShowDiarios === 'function') window.dibujarGraficaNoShowDiarios();
             if (typeof window.dibujarGraficaSleepingDiarios === 'function') window.dibujarGraficaSleepingDiarios();
+            if (typeof window.dibujarGraficaMotivosNoShow === 'function') window.dibujarGraficaMotivosNoShow();
         }, 60);
     }
     if (vista === 'prepiking' && typeof window.renderizarPrepiking === 'function') {
@@ -171,8 +248,13 @@ window.cambiarVistaAdmin = function (vista) {
     }
 };
 
-// Delegación global de clics en el menú lateral (nunca falla)
+// Delegación global de clics en el menú lateral y subpestañas (nunca falla)
 document.addEventListener('click', (e) => {
+    const subBtn = e.target.closest('.admin-subtab-btn[data-subview]');
+    if (subBtn && subBtn.dataset.subview) {
+        window.cambiarVistaAdmin(subBtn.dataset.subview);
+        return;
+    }
     const btn = e.target.closest('.action[data-view]');
     if (btn && btn.dataset.view) {
         window.cambiarVistaAdmin(btn.dataset.view);
@@ -320,51 +402,15 @@ window.cargarSnapshotMes = function (silent = false) {
 };
 // #endregion
 
-// #region 4. BANDEJA DE REPORTES DE FALLAS (EN VIVO)
-function iniciarBandejaFallas() {
-    if (!window.appPython) return;
-    window.appPython.database().ref('reportes_fallas').on('value', (snap) => {
-        const data = snap.val() || {};
-        const lista = Object.values(data).sort((a, b) => (b.ts || 0) - (a.ts || 0));
-        const pendientes = lista.filter(r => !r.leido);
-
-        const badge = document.getElementById('badgeFallasAdmin');
-        if (badge) {
-            badge.innerText = pendientes.length;
-            badge.classList.toggle('oculto', pendientes.length === 0);
-        }
-
-        const tbody = document.getElementById('tbody-fallas-admin');
-        if (!tbody) return;
-
-        if (lista.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" style="padding:20px; color:var(--texto-secundario);">Sin reportes registrados.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = lista.map(r => `
-            <tr style="${r.leido ? 'opacity:0.55;' : 'background:#fff9eb;'}">
-                <td>${window.escapeHTML(r.fechaStr)}</td>
-                <td><strong>${window.escapeHTML(r.asesor || 'Usuario')}</strong></td>
-                <td>${window.escapeHTML(r.apartado || 'General')}</td>
-                <td style="text-align:left;">${window.escapeHTML(r.descripcion)}</td>
-                <td>
-                    ${r.leido
-                        ? `<span style="color:var(--color-ok); font-weight:700; font-size:0.78rem;">✓ Atendido</span>`
-                        : `<button type="button" class="btn-pildora" style="padding:4px 10px; font-size:0.75rem;" onclick="window.marcarFallaAtendida('${window.escapeHTML(r.id)}')">✓ Marcar atendido</button>`
-                    }
-                </td>
-            </tr>
-        `).join('');
-    }, (err) => console.error("Error leyendo reportes_fallas:", err));
+// #region 4. SINCRONIZACIÓN DE BADGES EN SUBPESTAÑAS
+function observarBadgesSubtabs() {
+    ['badgeVpAdmin', 'badgeAuditoriaAdmin'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el || typeof MutationObserver === 'undefined') return;
+        const obs = new MutationObserver(sincronizarBadgesSubtabs);
+        obs.observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+    });
 }
-
-window.marcarFallaAtendida = function (id) {
-    if (!window.appPython || !id) return;
-    window.appPython.database().ref(`reportes_fallas/${id}`).update({ leido: true })
-        .then(() => window.mostrarToast("Reporte marcado como atendido."))
-        .catch(err => window.mostrarToast("Error al actualizar reporte: " + err.message));
-};
 // #endregion
 
 // #region 5. INICIALIZACIÓN Y ATAJOS DE TECLADO
@@ -409,14 +455,15 @@ document.addEventListener("DOMContentLoaded", () => {
             window.subirSnapshotMes();
         } else if (e.key === 'Escape') {
             window.toggleDrawer(true);
-            ['citas-modal', 'auditoria-modal', 'carpeta-modal', 'vp-bitacora-modal'].forEach(id => {
+            ['citas-modal', 'auditoria-modal', 'carpeta-modal', 'vp-bitacora-modal', 'unidad-detalle-modal'].forEach(id => {
                 const modal = document.getElementById(id);
                 if (modal) modal.style.display = 'none';
             });
         }
     });
 
-    iniciarBandejaFallas();
+    observarBadgesSubtabs();
+    renderizarSubtabsGrupo(window.vistaAdminActual || 'dashboard');
     if (typeof window.inicializarCalendariosCustom === 'function') {
         window.inicializarCalendariosCustom();
     }

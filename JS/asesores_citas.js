@@ -300,8 +300,46 @@ window.construirTablasAsesores = function () {
 
 // #region 3.1 PROCESAMIENTO DE CITAS Y MOTIVOS NO SHOW
 window.datosCitasDiariasGrafica = { dias: [], conteos: [], noShows: [] };
-window.datosSleepingGrafica = { labels: [], conteos: [] };
+window.datosSleepingGrafica = {
+    labels: [], diasNumeros: [], conteos: [], mantConteos: [], diagRepConteos: [],
+    carrosPorDia: [], mantCarrosPorDia: [], diagRepCarrosPorDia: [],
+    abiertosHoy: 0, abiertosMantHoy: 0, abiertosDiagRepHoy: 0,
+    promDias: 0, promDiasMant: 0, promDiasDiagRep: 0
+};
+window.datosMotivosNoShowGrafica = { items: [], totalNoShow: 0, totalReagendados: 0, totalPerdidos: 0 };
+window.datosNoShowRegistros = [];
+window.datosHistorialRaw = {};
+window.datosSleepingDetalle = [];
+window.mapaDetalleUnidades = new Map();
+window.alcanceMantPct = 0;
+window.alcanceOrdPct = 0;
 window.datosAsesoresRecepcionGrafica = { asesores: [], totales: { servicio: 0, diagnostico: 0, reparacion: 0, sleeping: 0, totalRecibidos: 0 }, sleepingLista: [] };
+
+function diffDiasCalendario(fechaIni, fechaFin) {
+    if (!fechaIni || !fechaFin) return 0;
+    const a = new Date(fechaIni.getFullYear(), fechaIni.getMonth(), fechaIni.getDate());
+    const b = new Date(fechaFin.getFullYear(), fechaFin.getMonth(), fechaFin.getDate());
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+}
+
+function modeloCortoSleeping(veh = '') {
+    const raw = String(veh || '').trim();
+    if (!raw) return 'Unidad';
+    const up = raw.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const comp = up.replace(/[^A-Z0-9]/g, '');
+    if (comp.includes('CRETAGRAND')) return 'CRETA GRAND';
+    if (comp.includes('CRETA')) return 'CRETA';
+    if (comp.includes('GRANDI10') || (up.includes('GRAND') && up.includes('10'))) return 'GRAND i10';
+    if (comp.includes('HB20')) return 'HB20';
+    if (comp.includes('TUCSON')) return 'TUCSON';
+    if (comp.includes('SANTAFE')) return 'SANTA FE';
+    if (comp.includes('ELANTRA')) return 'ELANTRA';
+    if (comp.includes('ACCENT')) return 'ACCENT';
+    if (comp.includes('PALISADE')) return 'PALISADE';
+    if (comp.includes('IONIQ')) return 'IONIQ';
+    if (comp.includes('STARIA')) return 'STARIA';
+    return up.split(/\s+/)[0] || raw;
+}
 
 function normalizarNombreAsesorRecepcion(raw) {
     const limpio = String(raw || '').replace(/\[.*?\]/g, '').trim();
@@ -464,27 +502,24 @@ window.procesarDatosCitas = function () {
     const anio = document.getElementById('select-anio')?.value || '2026';
     const dia = document.getElementById('select-dia-citas')?.value || 'ALL';
 
-    let totCitas = 0, totNoShow = 0;
+    let totCitas = 0, citasRecibidas = 0, totNoShow = 0, citasPendientes = 0, totSinCita = 0;
+    let mantRecibidos = 0, diagRecibidos = 0, repRecibidos = 0;
     window.citasReagendadasArray = [];
     window.citasPerdidasArray = [];
     const motivosCount = {};
-    const citasPorDia = {};
-    const noShowPorDia = {};
+    const noShowRegistros = [];
+
+    const diasSet = new Set();
+    const citasPorDia = { todos: {}, mantenimiento: {}, diag_rep: {} };
+    const noShowPorDia = { todos: {}, mantenimiento: {}, diag_rep: {} };
     const sleepingPorDia = {};
+    const mapaTaller = construirMapaCategoriaTallerPorFolio();
 
     const todasCitas = Object.values(window.datosCitasRaw || {}).filter(c => c && c.Fecha);
 
-    // Detectar última fecha operativa (<= hoy) para identificar Sleeping Over sin mezclar citas futuras de mañana
+    // Corte estricto hasta HOY: excluir citas futuras ya cargadas (ej. mañana/lunes)
     const hoyDate = new Date();
     const hoyInt = parseInt(`${hoyDate.getFullYear()}${String(hoyDate.getMonth() + 1).padStart(2, '0')}${String(hoyDate.getDate()).padStart(2, '0')}`, 10);
-    const fechasValidas = todasCitas
-        .map(c => {
-            const p = String(c.Fecha).split('/');
-            return p.length === 3 ? parseInt(`${p[2].trim()}${p[1].trim().padStart(2, '0')}${p[0].trim().padStart(2, '0')}`, 10) : 0;
-        })
-        .filter(v => v > 0 && v <= hoyInt)
-        .sort((a, b) => b - a);
-    const fechaOpInt = fechasValidas.includes(hoyInt) ? hoyInt : (fechasValidas[0] || hoyInt);
 
     todasCitas.forEach(cita => {
         const parts = String(cita.Fecha).split('/');
@@ -495,22 +530,53 @@ window.procesarDatosCitas = function () {
         const cAnio = parts[2].trim();
         const fechaCitaInt = parseInt(`${cAnio}${cMes}${cDia}`, 10) || 0;
 
-        if (cMes === mes && cAnio === anio) {
-            citasPorDia[cDia] = (citasPorDia[cDia] || 0) + 1;
-            const asistio = String(cita.asistio || '').toLowerCase().trim();
+        if (cMes !== mes || cAnio !== anio) return;
+        if (fechaCitaInt === 0 || fechaCitaInt > hoyInt) return; // Nunca mezclar días futuros
 
-            if (asistio === 'no') {
-                noShowPorDia[cDia] = (noShowPorDia[cDia] || 0) + 1;
+        const asistio = String(cita.asistio || '').toLowerCase().trim();
+        const esNoShow = asistio === 'no' || asistio === 'no show';
+        const esRecibido = !esNoShow && (
+            cita.asistio === true ||
+            asistio === 'sí' || asistio === 'si' ||
+            asistio.startsWith('sí ') || asistio.startsWith('si ') ||
+            asistio.startsWith('asist') || asistio.startsWith('lleg')
+        );
+        const esSinCita = String(cita.tipo_ingreso || '').toUpperCase().includes('SIN CITA');
+        const tipoRec = clasificarTipoRecepcionCita(cita, mapaTaller);
+        const grupoTipo = tipoRec === 'servicio' ? 'mantenimiento' : 'diag_rep';
+
+        // Gráficas diarias de Citas y No Show: solo citas programadas (sin Sin Cita) hasta hoy
+        if (!esSinCita) {
+            diasSet.add(cDia);
+            citasPorDia.todos[cDia] = (citasPorDia.todos[cDia] || 0) + 1;
+            citasPorDia[grupoTipo][cDia] = (citasPorDia[grupoTipo][cDia] || 0) + 1;
+
+            if (esNoShow) {
+                noShowPorDia.todos[cDia] = (noShowPorDia.todos[cDia] || 0) + 1;
+                noShowPorDia[grupoTipo][cDia] = (noShowPorDia[grupoTipo][cDia] || 0) + 1;
+            }
+        }
+
+        // Sleeping Over: unidades activas (!oculto), no No Show, con fecha estrictamente anterior a hoy
+        if (!cita.oculto && !esNoShow && fechaCitaInt < hoyInt) {
+            diasSet.add(cDia);
+            sleepingPorDia[cDia] = (sleepingPorDia[cDia] || 0) + 1;
+        }
+
+        if (dia === 'ALL' || cDia === dia) {
+            if (esRecibido) {
+                if (tipoRec === 'servicio') mantRecibidos++;
+                else if (tipoRec === 'diagnostico') diagRecibidos++;
+                else repRecibidos++;
             }
 
-            // Sleeping Over: activas (!oculto), no son No Show y su fecha es estrictamente anterior a hoy operativo
-            if (!cita.oculto && asistio !== 'no' && fechaCitaInt > 0 && fechaCitaInt < fechaOpInt) {
-                sleepingPorDia[cDia] = (sleepingPorDia[cDia] || 0) + 1;
-            }
-
-            if (dia === 'ALL' || cDia === dia) {
+            if (esSinCita) {
+                totSinCita++;
+            } else {
                 totCitas++;
-                if (asistio === 'no') {
+                if (esRecibido) {
+                    citasRecibidas++;
+                } else if (esNoShow) {
                     totNoShow++;
                     const reagendo = String(cita.reagendo || '').toLowerCase().trim();
                     if (reagendo === 'sí' || reagendo === 'si' || reagendo === 'yes') {
@@ -518,55 +584,278 @@ window.procesarDatosCitas = function () {
                     } else {
                         window.citasPerdidasArray.push(cita);
                     }
-                    const mot = String(cita.motivo || 'No Especificado').trim();
-                    motivosCount[mot] = (motivosCount[mot] || 0) + 1;
+                    const mot = String(cita.motivo || 'No Especificado').trim() || 'No Especificado';
+                    const esReag = reagendo === 'sí' || reagendo === 'si' || reagendo === 'yes';
+                    noShowRegistros.push({
+                        diaNum: parseInt(cDia, 10) || 0,
+                        grupoTipo,
+                        motivo: mot,
+                        reagendo: esReag
+                    });
+                    if (!motivosCount[mot]) motivosCount[mot] = { total: 0, reagendados: 0, perdidos: 0 };
+                    motivosCount[mot].total++;
+                    if (esReag) {
+                        motivosCount[mot].reagendados++;
+                    } else {
+                        motivosCount[mot].perdidos++;
+                    }
+                } else {
+                    citasPendientes++;
                 }
             }
         }
     });
 
-    // Datos ordenados para Citas Diarias y No Show Diarios (mismo eje X con día de la semana)
+    // Datos ordenados para Citas Diarias y No Show Diarios (mismo eje X + tipo de servicio + día de semana)
     const nombresDia = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
     const nombresDiaLargo = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
     const mesNum = parseInt(mes, 10) - 1;
     const anioNum = parseInt(anio, 10);
 
-    const diasOrdenados = Object.keys(citasPorDia).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    const diasOrdenados = Array.from(diasSet).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+    const diasConCitas = diasOrdenados.filter(d => (citasPorDia.todos[d] || 0) > 0);
+
+    const armarSerie = (tipo) => ({
+        conteos: diasConCitas.map(d => citasPorDia[tipo][d] || 0),
+        noShows: diasConCitas.map(d => noShowPorDia[tipo][d] || 0)
+    });
+
     window.datosCitasDiariasGrafica = {
-        dias: diasOrdenados.map(d => {
+        mes,
+        anio,
+        diasNumeros: diasConCitas.map(d => parseInt(d, 10)),
+        diasSemIdx: diasConCitas.map(d => new Date(anioNum, mesNum, parseInt(d, 10)).getDay()),
+        dias: diasConCitas.map(d => {
             const diaNum = parseInt(d, 10);
             const diaSem = new Date(anioNum, mesNum, diaNum).getDay();
             return `${nombresDia[diaSem]} ${diaNum}`;
         }),
-        diasCompletos: diasOrdenados.map(d => {
+        diasCompletos: diasConCitas.map(d => {
             const diaNum = parseInt(d, 10);
             const diaSem = new Date(anioNum, mesNum, diaNum).getDay();
             return `${nombresDiaLargo[diaSem]} ${diaNum}`;
         }),
-        conteos: diasOrdenados.map(d => citasPorDia[d]),
-        noShows: diasOrdenados.map(d => noShowPorDia[d] || 0)
+        conteos: diasConCitas.map(d => citasPorDia.todos[d] || 0),
+        noShows: diasConCitas.map(d => noShowPorDia.todos[d] || 0),
+        porTipo: {
+            todos: armarSerie('todos'),
+            mantenimiento: armarSerie('mantenimiento'),
+            diag_rep: armarSerie('diag_rep')
+        }
     };
 
-    // Datos de Sleeping Over por día de la semana (excluyendo domingos)
-    const sleepLabels = [];
-    const sleepConteos = [];
+    if (typeof window.poblarSemanasCitasGrafica === 'function') {
+        window.poblarSemanasCitasGrafica(mes, anio);
+    }
 
-    diasOrdenados.forEach(d => {
-        const diaNum = parseInt(d, 10);
-        const fechaObj = new Date(anioNum, mesNum, diaNum);
-        const diaSem = fechaObj.getDay();
-        if (diaSem === 0) return; // Excluir domingos
-        sleepLabels.push(`${nombresDia[diaSem]} ${diaNum}`);
-        sleepConteos.push(sleepingPorDia[d] || 0);
+    // Sleeping Over detallado (abiertas en citas_diarias + entregadas >= 1 día en historial_completado)
+    const mapaSleepUnico = new Map();
+    const hoyMid = new Date(hoyDate.getFullYear(), hoyDate.getMonth(), hoyDate.getDate());
+
+    const registrarUnidadSleep = (cita, estado, fechaEntregaObj) => {
+        if (!cita || !cita.Fecha) return;
+        const p = String(cita.Fecha).split('/');
+        if (p.length < 3) return;
+        const cDia = parseInt(p[0].trim(), 10);
+        const cMes = p[1].trim().padStart(2, '0');
+        const cAnio = p[2].trim();
+        if (cMes !== mes || cAnio !== anio || isNaN(cDia)) return;
+
+        const fechaIni = new Date(parseInt(cAnio, 10), parseInt(cMes, 10) - 1, cDia);
+        if (isNaN(fechaIni.getTime()) || fechaIni >= hoyMid) {
+            if (estado === 'abierta') return;
+        }
+        const fechaFin = estado === 'entregada' && fechaEntregaObj ? fechaEntregaObj : hoyMid;
+        const dias = diffDiasCalendario(fechaIni, fechaFin);
+        if (dias < 1) return;
+
+        const folio = String(cita.Folio || '').trim().toUpperCase();
+        const clave = `${folio || (cita.Cliente || '')}_${cita.Fecha}`;
+        if (mapaSleepUnico.has(clave) && estado === 'abierta') return;
+
+        const tipoRec = clasificarTipoRecepcionCita(cita, mapaTaller);
+        const grupo = tipoRec === 'servicio' ? 'mantenimiento' : 'diag_rep';
+        const dIn = `${String(cDia).padStart(2, '0')}/${cMes}`;
+        const dOut = estado === 'entregada' && fechaEntregaObj
+            ? `${String(fechaEntregaObj.getDate()).padStart(2, '0')}/${String(fechaEntregaObj.getMonth() + 1).padStart(2, '0')}`
+            : 'Sigue en taller';
+
+        const obsRaw = [
+            cita.observaciones,
+            cita.Observaciones,
+            cita.comentario,
+            cita.comentarios,
+            cita.comentarioAsesor,
+            cita.nota
+        ].filter(Boolean).map(s => String(s).trim()).filter(Boolean).join(' · ');
+
+        mapaSleepUnico.set(clave, {
+            clave,
+            folio: folio || '—',
+            cliente: String(cita.Cliente || cita.cliente || 'Sin cliente'),
+            telefono: String(cita.Telefono || cita.telefono || cita.celular || '').trim(),
+            asesor: normalizarNombreAsesorRecepcion(cita.Asesor || cita.asesor),
+            vehiculoCorto: modeloCortoSleeping(cita.Vehiculo || cita.vehiculo),
+            vehiculoFull: String(cita.Vehiculo || cita.vehiculo || ''),
+            placas: String(cita.Placas || cita.placas || 'S/P').toUpperCase(),
+            servicio: String(cita.Servicio || cita.servicio || '—'),
+            observaciones: obsRaw,
+            grupo,
+            tipoRec,
+            estado,
+            fechaIni,
+            fechaFin,
+            ingresoTxt: dIn,
+            salidaTxt: dOut,
+            diasEstancia: dias
+        });
+    };
+
+    // 1. Entregadas que durmieron >= 1 día en historial_completado
+    Object.values(window.datosHistorialRaw || {}).forEach(h => {
+        if (!h || !h.Fecha || !h.timestampEntrega) return;
+        const asis = String(h.asistio || '').toLowerCase().trim();
+        if (asis === 'no' || asis === 'no show') return;
+        const fEnt = new Date(Number(h.timestampEntrega));
+        if (isNaN(fEnt.getTime())) return;
+        registrarUnidadSleep(h, 'entregada', fEnt);
     });
-    window.datosSleepingGrafica = { labels: sleepLabels, conteos: sleepConteos };
+
+    // 2. Abiertas actuales en citas_diarias
+    todasCitas.forEach(c => {
+        if (!c || !c.Fecha || c.oculto) return;
+        const asis = String(c.asistio || '').toLowerCase().trim();
+        if (asis === 'no' || asis === 'no show') return;
+        registrarUnidadSleep(c, 'abierta', null);
+    });
+
+    const listaSleep = Array.from(mapaSleepUnico.values()).sort((a, b) => {
+        if (a.estado !== b.estado) return a.estado === 'abierta' ? -1 : 1;
+        return b.diasEstancia - a.diasEstancia || a.fechaIni - b.fechaIni;
+    });
+    window.datosSleepingDetalle = listaSleep;
+
+    // Construir ocupación nocturna real día a día (permite detectar si es el mismo carro varios días)
+    const totalDiasMes = new Date(anioNum, mesNum + 1, 0).getDate();
+    const esMesActual = (hoyDate.getFullYear() === anioNum && hoyDate.getMonth() === mesNum);
+    const ultimoDiaEval = esMesActual ? Math.max(1, hoyDate.getDate() - 1) : totalDiasMes;
+
+    const sleepLabels = [];
+    const sleepDiasNumeros = [];
+    const sleepMantConteos = [];
+    const sleepDiagRepConteos = [];
+    const sleepTotConteos = [];
+    const carrosPorDia = [];
+    const mantCarrosPorDia = [];
+    const diagRepCarrosPorDia = [];
+
+    for (let dNum = 1; dNum <= ultimoDiaEval; dNum++) {
+        const dObj = new Date(anioNum, mesNum, dNum);
+        const diaSem = dObj.getDay();
+        if (diaSem === 0) continue; // Excluir domingos
+
+        let cntM = 0;
+        let cntDR = 0;
+        const carrosEseDia = [];
+        const carrosMantEseDia = [];
+        const carrosDrEseDia = [];
+
+        listaSleep.forEach(u => {
+            const fFinMid = new Date(u.fechaFin.getFullYear(), u.fechaFin.getMonth(), u.fechaFin.getDate());
+            if (u.fechaIni <= dObj && dObj < fFinMid) {
+                const diaN = diffDiasCalendario(u.fechaIni, dObj) + 1;
+                const etq = `${u.vehiculoCorto} (${u.placas}) · Día ${diaN}${u.estado === 'abierta' ? ' [Abierto]' : ''}`;
+                if (u.grupo === 'mantenimiento') {
+                    cntM++;
+                    carrosMantEseDia.push(etq);
+                } else {
+                    cntDR++;
+                    carrosDrEseDia.push(etq);
+                }
+                carrosEseDia.push(etq);
+            }
+        });
+
+        sleepLabels.push(`${nombresDia[diaSem]} ${dNum}`);
+        sleepDiasNumeros.push(dNum);
+        sleepMantConteos.push(cntM);
+        sleepDiagRepConteos.push(cntDR);
+        sleepTotConteos.push(cntM + cntDR);
+        carrosPorDia.push(carrosEseDia);
+        mantCarrosPorDia.push(carrosMantEseDia);
+        diagRepCarrosPorDia.push(carrosDrEseDia);
+    }
+
+    const listaMantSleep = listaSleep.filter(u => u.grupo === 'mantenimiento');
+    const listaDrSleep = listaSleep.filter(u => u.grupo === 'diag_rep');
+    const abiertosHoy = listaSleep.filter(u => u.estado === 'abierta').length;
+    const abiertosMantHoy = listaMantSleep.filter(u => u.estado === 'abierta').length;
+    const abiertosDiagRepHoy = listaDrSleep.filter(u => u.estado === 'abierta').length;
+    const promDias = listaSleep.length > 0
+        ? (listaSleep.reduce((s, u) => s + u.diasEstancia, 0) / listaSleep.length)
+        : 0;
+    const promDiasMant = listaMantSleep.length > 0
+        ? (listaMantSleep.reduce((s, u) => s + u.diasEstancia, 0) / listaMantSleep.length)
+        : 0;
+    const promDiasDiagRep = listaDrSleep.length > 0
+        ? (listaDrSleep.reduce((s, u) => s + u.diasEstancia, 0) / listaDrSleep.length)
+        : 0;
+
+    window.datosSleepingGrafica = {
+        labels: sleepLabels,
+        diasNumeros: sleepDiasNumeros,
+        conteos: sleepTotConteos,
+        mantConteos: sleepMantConteos,
+        diagRepConteos: sleepDiagRepConteos,
+        carrosPorDia,
+        mantCarrosPorDia,
+        diagRepCarrosPorDia,
+        abiertosHoy,
+        abiertosMantHoy,
+        abiertosDiagRepHoy,
+        promDias,
+        promDiasMant,
+        promDiasDiagRep
+    };
+
+    if (typeof window.renderizarTablasSleepingOver === 'function') {
+        window.renderizarTablasSleepingOver();
+    }
+
+    window.citasMantRecibidosActual = mantRecibidos;
 
     if (document.getElementById('taller-citas-tot')) document.getElementById('taller-citas-tot').innerText = totCitas;
+    const pctAsist = totCitas > 0 ? Math.round((citasRecibidas / totCitas) * 100) : 0;
+    const elAsistSub = document.getElementById('citas-kpi-asist-sub');
+    if (elAsistSub) {
+        const extraSC = totSinCita > 0 ? ` · SC: ${totSinCita}` : '';
+        const extraPend = citasPendientes > 0 ? ` · Pend: ${citasPendientes}` : '';
+        elAsistSub.innerText = `Rec: ${citasRecibidas} (${pctAsist}%)${extraSC}${extraPend}`;
+    }
+
+    if (document.getElementById('citas-mant-recibidos')) document.getElementById('citas-mant-recibidos').innerText = mantRecibidos;
+    if (document.getElementById('citas-diag-rep')) document.getElementById('citas-diag-rep').innerText = diagRecibidos + repRecibidos;
+    if (document.getElementById('citas-diag-rep-sub')) document.getElementById('citas-diag-rep-sub').innerText = `D:${diagRecibidos} · R:${repRecibidos}`;
+
     if (document.getElementById('taller-noshow-tot')) document.getElementById('taller-noshow-tot').innerText = totNoShow;
     if (document.getElementById('taller-reagendadas')) document.getElementById('taller-reagendadas').innerText = window.citasReagendadasArray.length;
     if (document.getElementById('taller-perdidas')) document.getElementById('taller-perdidas').innerText = window.citasPerdidasArray.length;
 
     const pctNoShow = totCitas > 0 ? (totNoShow / totCitas) * 100 : 0;
+    const elNoShowPill = document.getElementById('citas-noshow-pct-pill');
+    if (elNoShowPill) {
+        elNoShowPill.innerText = pctNoShow.toFixed(1) + '%';
+        elNoShowPill.className = `kpi-pct-pill ${pctNoShow > 5 ? 'pct-alerta' : 'pct-ok'}`;
+    }
+
+    const mantFact = window.parseNumero(window.totalServiciosAsesores);
+    if (document.getElementById('citas-mant-facturados')) document.getElementById('citas-mant-facturados').innerText = mantFact;
+    const elFactSub = document.getElementById('citas-mant-fact-sub');
+    if (elFactSub) {
+        elFactSub.innerText = mantRecibidos > 0
+            ? `${Math.round((mantFact / mantRecibidos) * 100)}% vs rec.`
+            : 'Asesores';
+    }
     const elDashPct = document.getElementById('dash-noshow-pct');
     if (elDashPct) {
         elDashPct.innerText = pctNoShow.toFixed(1) + '%';
@@ -575,30 +864,181 @@ window.procesarDatosCitas = function () {
     const elDashTot = document.getElementById('dash-citas-tot');
     if (elDashTot) elDashTot.innerText = `${totCitas} citas (${totNoShow} No Show)`;
 
-    let htmlMotivos = `<table><thead><tr><th style="text-align:left;">Motivo de No Show</th><th style="width:90px;">Cantidad</th></tr></thead><tbody>`;
-    const mKeys = Object.keys(motivosCount);
-    if (mKeys.length === 0) {
-        htmlMotivos += `<tr><td colspan="2" style="padding:18px; color:var(--texto-secundario);">No hay incidencias registradas.</td></tr>`;
-    } else {
-        Object.entries(motivosCount)
-            .sort((a, b) => b[1] - a[1])
-            .forEach(([mot, count]) => {
-                htmlMotivos += `<tr>
-                    <td style="text-align:left; font-weight:600;">${window.escapeHTML(mot)}</td>
-                    <td style="color:var(--color-error); font-weight:700;">${count}</td>
-                </tr>`;
-            });
-    }
-    htmlMotivos += `</tbody></table>`;
+    const itemsMotivos = Object.entries(motivosCount)
+        .map(([motivo, info]) => ({
+            motivo,
+            total: info.total || 0,
+            reagendados: info.reagendados || 0,
+            perdidos: info.perdidos || 0
+        }))
+        .sort((a, b) => b.total - a.total);
 
-    const contMot = document.getElementById('taller-motivos-container');
-    if (contMot) contMot.innerHTML = htmlMotivos;
+    window.datosNoShowRegistros = noShowRegistros;
+    window.datosMotivosNoShowGrafica = {
+        items: itemsMotivos,
+        totalNoShow: totNoShow,
+        totalReagendados: window.citasReagendadasArray.length,
+        totalPerdidos: window.citasPerdidasArray.length
+    };
 
     if (typeof window.dibujarGraficaCitasDiarias === 'function') window.dibujarGraficaCitasDiarias();
     if (typeof window.dibujarGraficaNoShowDiarios === 'function') window.dibujarGraficaNoShowDiarios();
     if (typeof window.dibujarGraficaSleepingDiarios === 'function') window.dibujarGraficaSleepingDiarios();
+    if (typeof window.dibujarGraficaMotivosNoShow === 'function') window.dibujarGraficaMotivosNoShow();
     if (typeof window.calcularRecepcionYSleepingAsesores === 'function') window.calcularRecepcionYSleepingAsesores();
     if (typeof window.renderizarPrepiking === 'function') window.renderizarPrepiking();
+};
+
+window.abrirModalDetalleUnidad = function (clave) {
+    const u = window.mapaDetalleUnidades.get(clave);
+    const modal = document.getElementById('unidad-detalle-modal');
+    if (!u || !modal) return;
+
+    const tit = document.getElementById('unidad-modal-titulo');
+    const sub = document.getElementById('unidad-modal-sub');
+    const meta = document.getElementById('unidad-modal-meta');
+    const serv = document.getElementById('unidad-modal-servicio');
+    const obsWrap = document.getElementById('unidad-modal-obs-wrap');
+    const obsEl = document.getElementById('unidad-modal-obs');
+
+    if (tit) tit.innerText = `${u.vehiculoCorto || 'Unidad'} · ${u.placas || 'S/P'}`;
+    if (sub) {
+        const vehFull = u.vehiculoFull && u.vehiculoFull.toUpperCase() !== (u.vehiculoCorto || '').toUpperCase()
+            ? `${u.vehiculoFull} · `
+            : '';
+        sub.innerText = `${vehFull}Folio #${u.folio || '—'}`;
+    }
+
+    if (meta) {
+        const chips = [
+            { lbl: 'Cliente', val: u.cliente || 'Sin cliente' },
+            { lbl: 'Asesor', val: u.asesor || 'Sin asignar' }
+        ];
+        if (u.fechaTxt) chips.push({ lbl: 'Fecha / Ingreso', val: u.fechaTxt });
+        if (u.estatusTxt) chips.push({ lbl: 'Estatus / Permanencia', val: u.estatusTxt });
+        if (u.tipoTxt) chips.push({ lbl: 'Tipo', val: u.tipoTxt });
+        if (u.telefono) chips.push({ lbl: 'Teléfono', val: u.telefono });
+        meta.innerHTML = chips.map(c =>
+            `<div class="unidad-meta-chip"><span>${window.escapeHTML(c.lbl)}</span><strong>${window.escapeHTML(c.val)}</strong></div>`
+        ).join('');
+    }
+
+    if (serv) serv.innerText = u.servicio || 'Sin descripción de servicio registrada.';
+
+    // Buscar también comentarios compartidos del tablero de órdenes si coincide el folio
+    let obsFinal = u.observaciones || '';
+    if (!obsFinal && u.folio && window.DB_NOTAS_COMPARTIDAS) {
+        const notaMatch = Object.entries(window.DB_NOTAS_COMPARTIDAS).find(([k]) =>
+            String(k).toUpperCase().includes(String(u.folio).toUpperCase())
+        );
+        if (notaMatch && notaMatch[1]?.observaciones) {
+            obsFinal = String(notaMatch[1].observaciones).trim();
+        }
+    }
+
+    if (obsWrap && obsEl) {
+        if (obsFinal) {
+            obsEl.innerText = obsFinal;
+            obsWrap.classList.remove('oculto');
+        } else {
+            obsWrap.classList.add('oculto');
+        }
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.renderizarTablasSleepingOver = function () {
+    const lista = Array.isArray(window.datosSleepingDetalle) ? window.datosSleepingDetalle : [];
+    // Solo las unidades que actualmente siguen en taller (>= 1 día)
+    const abiertas = lista.filter(u => u.estado === 'abierta');
+
+    const mantArr = abiertas.filter(u => u.grupo === 'mantenimiento');
+    const drArr = abiertas.filter(u => u.grupo === 'diag_rep');
+
+    abiertas.forEach(u => {
+        const tipoLbl = u.tipoRec === 'servicio' ? 'Mantenimiento' : (u.tipoRec === 'diagnostico' ? 'Diagnóstico' : 'Reparación');
+        window.mapaDetalleUnidades.set(`sleep_${u.clave}`, {
+            folio: u.folio,
+            cliente: u.cliente,
+            telefono: u.telefono || '',
+            asesor: u.asesor,
+            vehiculoCorto: u.vehiculoCorto,
+            vehiculoFull: u.vehiculoFull,
+            placas: u.placas,
+            servicio: u.servicio,
+            observaciones: u.observaciones || '',
+            fechaTxt: `Ingresó ${u.ingresoTxt}`,
+            estatusTxt: `🔴 Sigue en taller · ${u.diasEstancia} ${u.diasEstancia === 1 ? 'día' : 'días'}`,
+            tipoTxt: tipoLbl
+        });
+    });
+
+    const promTotal = abiertas.length > 0
+        ? (abiertas.reduce((s, u) => s + u.diasEstancia, 0) / abiertas.length)
+        : 0;
+    const resumenTxt = abiertas.length > 0
+        ? `${abiertas.length} en taller · Prom: ${promTotal.toFixed(1)} d`
+        : '✓ 0 unidades rezagadas hoy';
+    const resumenColor = abiertas.length > 0 ? 'var(--color-error)' : 'var(--color-ok)';
+
+    ['citas-sleep-resumen-pill', 'dash-sleep-resumen-pill'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.innerText = resumenTxt;
+            el.style.color = resumenColor;
+        }
+    });
+
+    // En KPI Ejecutivo, si no hay ninguna unidad abierta, colapsar la grilla para ahorrar espacio
+    const dashGrid = document.getElementById('dashSleepGrid');
+    if (dashGrid) dashGrid.classList.toggle('oculto', abiertas.length === 0);
+
+    const generarFilas = (arr, vacioMsg) => {
+        if (arr.length === 0) {
+            return `<tr><td colspan="4" style="padding:14px; color:var(--texto-secundario);">${vacioMsg}</td></tr>`;
+        }
+        return arr.map(u => {
+            const clsDias = u.diasEstancia >= 3 ? 'd-err' : (u.diasEstancia === 2 ? 'd-warn' : 'd-ok');
+            const keyModal = `sleep_${u.clave}`;
+            return `<tr>
+                <td style="text-align:left;">
+                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver a qué llegó esta unidad">
+                        <strong>${window.escapeHTML(u.vehiculoCorto)}</strong>
+                        <span style="font-size:0.69rem; color:var(--texto-secundario);">${window.escapeHTML(u.placas)} · #${window.escapeHTML(u.folio)}</span>
+                    </button>
+                </td>
+                <td style="text-align:left;">
+                    <button type="button" class="sleep-link-btn" data-unidad-key="${window.escapeHTML(keyModal)}" title="Clic para ver a qué llegó esta unidad">
+                        <span class="sleep-cli-nom" style="font-weight:600; font-size:0.76rem;">${window.escapeHTML(u.cliente)}</span>
+                        <span style="font-size:0.68rem; color:var(--texto-secundario);">${window.escapeHTML(u.asesor)}</span>
+                    </button>
+                </td>
+                <td style="font-size:0.74rem; white-space:nowrap;">${window.escapeHTML(u.ingresoTxt)}</td>
+                <td><span class="sleep-dias-pill ${clsDias}">${u.diasEstancia} ${u.diasEstancia === 1 ? 'día' : 'días'}</span></td>
+            </tr>`;
+        }).join('');
+    };
+
+    const pintarPar = (tbodyId, pillId, arr, vacioMsg) => {
+        const tbody = document.getElementById(tbodyId);
+        const pill = document.getElementById(pillId);
+        const prom = arr.length > 0 ? (arr.reduce((s, u) => s + u.diasEstancia, 0) / arr.length) : 0;
+
+        if (pill) {
+            pill.innerText = arr.length > 0 ? `${arr.length} uds · Prom: ${prom.toFixed(1)} d` : '0 uds';
+            pill.style.color = arr.length > 0 ? 'var(--color-error)' : 'var(--color-ok)';
+        }
+        if (tbody) tbody.innerHTML = generarFilas(arr, vacioMsg);
+    };
+
+    // Tablas en Citas y Retención
+    pintarPar('tbody-sleep-mant', 'pill-sleep-mant', mantArr, 'Sin mantenimientos en taller (≥ 1 día).');
+    pintarPar('tbody-sleep-diagrep', 'pill-sleep-diagrep', drArr, 'Sin reparaciones/diagnósticos en taller (≥ 1 día).');
+
+    // Tablas espejo en KPI Ejecutivo
+    pintarPar('tbody-dash-sleep-mant', 'pill-dash-sleep-mant', mantArr, 'Sin mantenimientos rezagados hoy.');
+    pintarPar('tbody-dash-sleep-diagrep', 'pill-dash-sleep-diagrep', drArr, 'Sin reparaciones/diagnósticos rezagados hoy.');
 };
 // #endregion
 
@@ -658,8 +1098,16 @@ window.calcularRetencion = function () {
 
     const alcMant = objMant > 0 ? (mantReales / objMant) * 100 : 0;
     const alcOrd = objOrd > 0 ? (ordReales / objOrd) * 100 : 0;
+    window.alcanceMantPct = alcMant;
+    window.alcanceOrdPct = alcOrd;
 
     if (document.getElementById('ret-mant-real')) document.getElementById('ret-mant-real').innerText = mantReales;
+    if (document.getElementById('citas-mant-facturados')) document.getElementById('citas-mant-facturados').innerText = mantReales;
+    const elFactSub = document.getElementById('citas-mant-fact-sub');
+    if (elFactSub) {
+        elFactSub.innerText = `${alcMant.toFixed(0)}% meta`;
+        elFactSub.style.color = alcMant >= 100 ? 'var(--color-ok)' : 'var(--color-error)';
+    }
     if (document.getElementById('ret-alcance-mant')) {
         document.getElementById('ret-alcance-mant').innerText = alcMant.toFixed(1) + "%";
         document.getElementById('ret-alcance-mant').style.color = alcMant >= 100 ? 'var(--color-ok)' : 'var(--color-error)';
@@ -667,12 +1115,12 @@ window.calcularRetencion = function () {
 
     if (document.getElementById('ret-ord-real')) document.getElementById('ret-ord-real').innerText = ordReales;
     if (document.getElementById('ret-alcance-ord')) {
-        document.getElementById('ret-alcance-ord').innerText = alcOrd.toFixed(1) + "%";
+        document.getElementById('ret-alcance-ord').innerText = `${alcOrd.toFixed(0)}% meta`;
         document.getElementById('ret-alcance-ord').style.color = alcOrd >= 100 ? 'var(--color-ok)' : 'var(--color-error)';
     }
 
     if (document.getElementById('ret-obj-diario')) document.getElementById('ret-obj-diario').innerText = objDiario.toFixed(1);
-    if (document.getElementById('ret-hrs-disp')) document.getElementById('ret-hrs-disp').innerText = horasTotales.toFixed(1) + " Hrs Disp.";
+    if (document.getElementById('ret-hrs-disp')) document.getElementById('ret-hrs-disp').innerText = horasTotales.toFixed(0) + " Hrs Disp.";
 };
 // #endregion
 
@@ -688,11 +1136,23 @@ document.addEventListener("DOMContentLoaded", () => {
     if (elMes) elMes.addEventListener('change', window.procesarDatosCitas);
     if (elAnio) elAnio.addEventListener('change', window.procesarDatosCitas);
 
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-unidad-key]');
+        if (trigger && trigger.dataset.unidadKey) {
+            window.abrirModalDetalleUnidad(trigger.dataset.unidadKey);
+        }
+    });
+
     if (window.DataHub) {
         window.DataHub.subscribe('citas_diarias', (val) => {
             window.datosCitasRaw = val || {};
             window.procesarDatosCitas();
             if (typeof window.renderizarVentasPerdidasAdmin === 'function') window.renderizarVentasPerdidasAdmin();
+        });
+
+        window.DataHub.subscribe('historial_completado', (val) => {
+            window.datosHistorialRaw = val || {};
+            window.procesarDatosCitas();
         });
 
         window.DataHub.subscribe('kpi_taller', (val) => {
@@ -954,7 +1414,7 @@ function analizarHistorialClientePrepiking(cita, indice) {
 function actualizarEstilosFiltrosPrepiking() {
     const filtro = window.filtroPrepikingKPI || 'all';
 
-    document.querySelectorAll('#vista-prepiking .admin-kpi-box[data-prep-filter]').forEach(card => {
+    document.querySelectorAll('#prepTopStrip [data-prep-filter]').forEach(card => {
         const tipo = card.dataset.prepFilter;
         const activo = tipo === filtro;
         card.classList.toggle('kpi-activo', activo && tipo !== 'noshow');
@@ -1097,25 +1557,24 @@ window.renderizarPrepiking = function () {
     if (document.getElementById('prep-noshow-reag')) document.getElementById('prep-noshow-reag').innerText = cReag;
     if (document.getElementById('prep-noshow-noreag')) document.getElementById('prep-noshow-noreag').innerText = cNoReag;
 
-    // Barra de análisis inteligente No Show
+    // Indicador inline compacto de análisis No Show
     const resumenEl = document.getElementById('prep-analisis-resumen');
     if (resumenEl) {
         if (cTotalAlertas === 0) {
-            resumenEl.innerHTML = `<span class="status-pill" style="color:var(--color-ok);">✓ Análisis No Show (mes ± 15d)</span>
-                <span>Sin clientes reincidentes ni regresos tras No Show en esta vista.</span>`;
+            resumenEl.innerHTML = '';
         } else {
             const partes = [];
             if (cReincidentes > 0) {
-                partes.push(`<span class="badge-tipo badge-reincidente-critico">${cReincidentes} reincidente${cReincidentes > 1 ? 's' : ''} (2ª+ vez No Show)</span>`);
+                partes.push(`<span class="badge-tipo badge-reincidente-critico">${cReincidentes} reinc.</span>`);
             }
             if (cRegresosNoShow > 0) {
-                partes.push(`<span class="badge-tipo badge-retorno">${cRegresosNoShow} vuelve${cRegresosNoShow > 1 ? 'n' : ''} tras No Show (≤15d mes)</span>`);
+                partes.push(`<span class="badge-tipo badge-retorno">${cRegresosNoShow} regreso${cRegresosNoShow > 1 ? 's' : ''}</span>`);
             }
-            resumenEl.innerHTML = `<span class="status-pill">Análisis No Show (mes ± 15d)</span> ${partes.join(' ')}`;
+            resumenEl.innerHTML = partes.join(' ');
         }
     }
     const btnReinc = document.getElementById('btnPrepikingReincidentes');
-    if (btnReinc) btnReinc.innerText = `Alertas No Show (${cTotalAlertas})`;
+    if (btnReinc) btnReinc.innerText = `Alertas (${cTotalAlertas})`;
 
     actualizarEstilosFiltrosPrepiking();
 
@@ -1139,11 +1598,11 @@ window.renderizarPrepiking = function () {
             reincidentes: 'Sin alertas de reincidencia No Show para este filtro.'
         };
         const msgVacio = mensajes[filtro] || 'Sin unidades para este filtro.';
-        tbody.innerHTML = `<tr><td colspan="12" style="padding:20px; color:var(--texto-secundario);">${msgVacio}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="padding:18px; color:var(--texto-secundario);">${msgVacio}</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = lista.map(c => {
+    tbody.innerHTML = lista.map((c, idx) => {
         const tipo = obtenerTipoIngresoPrepiking(c);
         const badgeCls = tipo.includes('GARANT') ? 'badge-garantia' : (tipo.includes('SIN') ? 'badge-sincita' : 'badge-cita');
         const noShow = esNoShowPrepiking(c);
@@ -1163,48 +1622,37 @@ window.renderizarPrepiking = function () {
         if (noShow) {
             badgesSeguimiento.push(
                 reagendada
-                    ? `<span class="badge-tipo badge-reagendado">Reagendado</span>`
-                    : `<span class="badge-tipo badge-noreagendado">No reagendado</span>`
+                    ? `<span class="badge-tipo badge-reagendado">Reag.</span>`
+                    : `<span class="badge-tipo badge-noreagendado">Perd.</span>`
             );
             if (analisis.vecesNoShow >= 2) {
                 const clsReinc = analisis.vecesNoShow >= 3 ? 'badge-reincidente-critico' : 'badge-reincidente';
-                badgesSeguimiento.push(`<span class="badge-tipo ${clsReinc}">${analisis.vecesNoShow}ª vez No Show</span>`);
+                badgesSeguimiento.push(`<span class="badge-tipo ${clsReinc}">${analisis.vecesNoShow}ª NS</span>`);
                 const fechasPrev = analisis.noShowsPrevios.map(r => r.fechaCorta).join(', ');
-                detallesSeguimiento.push(`Previo: ${window.escapeHTML(fechasPrev)}`);
+                detallesSeguimiento.push(`Prev: ${window.escapeHTML(fechasPrev)}`);
             }
             if (analisis.regresoPosterior) {
                 const reg = analisis.regresoPosterior;
-                const estReg = reg.asistio ? 'Asistió' : (reg.esNoShow ? 'Faltó de nuevo' : 'Nueva cita');
                 const clsReg = reg.esNoShow ? 'badge-noreagendado' : (reg.asistio ? 'badge-reagendado' : 'badge-retorno');
                 badgesSeguimiento.push(`<span class="badge-tipo ${clsReg}">Volvió ${window.escapeHTML(reg.fechaCorta)}</span>`);
-                detallesSeguimiento.push(estReg);
             }
         } else {
             if (reagendada) {
-                badgesSeguimiento.push(`<span class="badge-tipo badge-reagendado">Reagendado</span>`);
+                badgesSeguimiento.push(`<span class="badge-tipo badge-reagendado">Reag.</span>`);
             }
             if (analisis.esRegresoTrasNoShow) {
                 const nPrev = analisis.noShowsPrevios.length;
                 const clsPrev = nPrev >= 2 ? 'badge-reincidente-critico' : 'badge-retorno';
-                badgesSeguimiento.push(`<span class="badge-tipo ${clsPrev}">Regreso (${nPrev} No Show prev.)</span>`);
-                const fechasPrev = analisis.noShowsPrevios.map(r => r.fechaCorta).join(', ');
-                detallesSeguimiento.push(`Faltó: ${window.escapeHTML(fechasPrev)}`);
+                badgesSeguimiento.push(`<span class="badge-tipo ${clsPrev}">Regreso (${nPrev} NS)</span>`);
             }
         }
 
-        const celdaSeguimiento = badgesSeguimiento.length > 0
-            ? `<div class="prep-seguimiento-stack">
-                <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:center;">${badgesSeguimiento.join('')}</div>
-                ${detallesSeguimiento.length > 0 ? `<div class="prep-seguimiento-detalle">${detallesSeguimiento.join(' · ')}</div>` : ''}
-            </div>`
-            : `<span style="color:var(--texto-secundario);">—</span>`;
-
         const rp = c.refacciones_prepiking;
-        let celdaRef = `<span class="badge-tipo" style="background:#ece8dc; color:#5c5950;">⏳ Pendiente</span>`;
+        let celdaRef = `<span class="badge-tipo" style="background:#ece8dc; color:#5c5950;">⏳ Pend.</span>`;
         if (rp && rp.estatus === 'confirmada') {
-            celdaRef = `<span class="badge-tipo badge-reagendado">✓ Confirmada</span>`;
+            celdaRef = `<span class="badge-tipo badge-reagendado">✓ Conf.</span>`;
         } else if (rp && rp.estatus === 'rechazada') {
-            celdaRef = `<span class="badge-tipo badge-noreagendado">✕ Rechazada</span>${rp.faltante ? `<div class="prep-seguimiento-detalle" style="color:var(--color-error);">${window.escapeHTML(rp.faltante)}</div>` : ''}`;
+            celdaRef = `<span class="badge-tipo badge-noreagendado">✕ Rech.</span>${rp.faltante ? `<div class="prep-seguimiento-detalle" style="color:var(--color-error);">${window.escapeHTML(rp.faltante)}</div>` : ''}`;
         }
 
         const estiloFila = (rp && rp.estatus === 'rechazada')
@@ -1213,19 +1661,57 @@ window.renderizarPrepiking = function () {
                 ? (analisis.vecesNoShow >= 2 ? 'background:#fef0f0;' : 'background:#fff7f7;')
                 : (analisis.esRegresoTrasNoShow ? 'background:#f7faff;' : ''));
 
+        const vehCorto = modeloCortoSleeping(c.Vehiculo || c.vehiculo);
+        const vehFull = String(c.Vehiculo || c.vehiculo || '-');
+        const placas = String(c.Placas || 'S/P').toUpperCase();
+        const asesorCorto = normalizarNombreAsesorRecepcion(c.Asesor || c.asesor);
+        const servFull = String(c.Servicio || c.servicio || '—').trim();
+        const servCorto = servFull.length > 42 ? `${servFull.slice(0, 41)}…` : servFull;
+        const prepKey = `prep_${c.Folio || idx}_${c.Fecha || ''}_${idx}`;
+
+        window.mapaDetalleUnidades.set(prepKey, {
+            folio: String(c.Folio || '—'),
+            cliente: String(c.Cliente || c.cliente || 'Sin cliente'),
+            telefono: String(c.Telefono || c.telefono || c.celular || '').trim(),
+            asesor: asesorCorto,
+            vehiculoCorto: vehCorto,
+            vehiculoFull: vehFull,
+            placas,
+            servicio: servFull,
+            observaciones: [c.observaciones, c.Observaciones, c.comentario, c.motivo ? `Motivo No Show: ${c.motivo}` : ''].filter(Boolean).join(' · '),
+            fechaTxt: `${c.Fecha || ''} · ${c.Hora || ''}`.trim(),
+            estatusTxt: asistLabel,
+            tipoTxt: tipo
+        });
+
+        const fechaExtra = window.modoPrepikingMes
+            ? `<div style="font-size:0.66rem; color:var(--texto-secundario);">${window.escapeHTML(formatearFechaCortaPrepiking(c.Fecha))}</div>`
+            : '';
+
         return `<tr style="${estiloFila}">
-            <td><strong>${window.escapeHTML(c.Folio || '-')}</strong></td>
-            <td>${window.escapeHTML(c.Fecha || '')}</td>
-            <td><strong>${window.escapeHTML(c.Hora || '-')}</strong></td>
-            <td style="text-align:left;">${window.escapeHTML(c.Asesor || c.asesor || '-')}</td>
+            <td style="white-space:nowrap;">
+                <strong>${window.escapeHTML(c.Hora || '-')}</strong>
+                ${fechaExtra}
+                <div style="font-size:0.66rem; color:var(--texto-secundario);">#${window.escapeHTML(c.Folio || '-')}</div>
+            </td>
+            <td style="text-align:left; white-space:nowrap;">${window.escapeHTML(asesorCorto)}</td>
             <td><span class="badge-tipo ${badgeCls}">${window.escapeHTML(tipo)}</span></td>
             <td style="text-align:left; font-weight:600;">${window.escapeHTML(c.Cliente || c.cliente || '-')}</td>
-            <td>${window.escapeHTML(c.Vehiculo || c.vehiculo || '-')}</td>
-            <td>${window.escapeHTML(c.Placas || '-')}</td>
-            <td style="text-align:left;">${window.escapeHTML(c.Servicio || c.servicio || '-')}</td>
+            <td style="text-align:left; white-space:nowrap;">
+                <strong title="${window.escapeHTML(vehFull)}">${window.escapeHTML(vehCorto)}</strong>
+                <div style="font-size:0.68rem; color:var(--texto-secundario);">${window.escapeHTML(placas)}</div>
+            </td>
+            <td style="text-align:left;">
+                <button type="button" class="prep-serv-btn" data-unidad-key="${window.escapeHTML(prepKey)}" title="Clic para leer completo">
+                    ${window.escapeHTML(servCorto)}${servFull.length > 42 ? `<span class="prep-serv-mas">ver +</span>` : ''}
+                </button>
+            </td>
             <td>${celdaRef}</td>
-            <td style="color:${colorAsist}; font-weight:700;">${window.escapeHTML(asistLabel)}</td>
-            <td>${celdaSeguimiento}</td>
+            <td>
+                <div style="color:${colorAsist}; font-weight:700; font-size:0.75rem;">${window.escapeHTML(asistLabel)}</div>
+                ${badgesSeguimiento.length > 0 ? `<div style="display:flex; gap:3px; flex-wrap:wrap; justify-content:center; margin-top:2px;">${badgesSeguimiento.join('')}</div>` : ''}
+                ${detallesSeguimiento.length > 0 ? `<div class="prep-seguimiento-detalle">${detallesSeguimiento.join(' · ')}</div>` : ''}
+            </td>
         </tr>`;
     }).join('');
 };
@@ -1265,7 +1751,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('btnPrepikingReincidentes')?.addEventListener('click', () => {
         window.seleccionarFiltroPrepikingKPI('reincidentes');
     });
-    document.querySelectorAll('#vista-prepiking .admin-kpi-box[data-prep-filter]').forEach(card => {
+    document.querySelectorAll('#prepTopStrip [data-prep-filter]').forEach(card => {
         card.addEventListener('click', () => {
             window.seleccionarFiltroPrepikingKPI(card.dataset.prepFilter);
         });

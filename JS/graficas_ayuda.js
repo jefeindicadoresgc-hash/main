@@ -309,34 +309,45 @@
         // #region 6. CITAS Y RETENCIÓN
         citas_diarias: {
             default: {
-                resumen: 'Control diario de citas agendadas para verificar si están entre 8 y 16 por día.',
-                queMuestra: 'Cantidad de citas programadas cada día del mes frente al rango saludable de operación del taller (mínimo 8, máximo 16).',
-                fuente: 'Agenda de citas registrada en vivo en la App de Citas / Prepiking para el mes seleccionado.',
+                resumen: 'Citas programadas por día (hasta hoy, sin Sin Cita) filtrables por semana y tipo de servicio.',
+                queMuestra: 'Cantidad diaria de citas agendadas comparada contra el rango ideal configurable en el botón de filtros.',
+                fuente: 'Citas programadas (excluyendo Sin Cita y días futuros) registradas en la App de Citas / Prepiking.',
                 comoLeer: [
-                    'Las dos líneas rojas marcan el mínimo (8 citas) y el máximo recomendado (16 citas); la línea verde es el promedio diario del mes.',
-                    'Punto azul = día dentro de control (entre 8 y 16 citas). Punto rojo = día con muy pocas citas (<8) o saturado (>16).'
+                    'Usa el botón "⚙" para filtrar por Mes/Semana, elegir Todos / Solo Mantenimientos / Reparación y Diagnóstico, y ajustar el Rango Ideal (Mín–Máx).',
+                    'Punto azul = día dentro de tu rango ideal; punto rojo = abajo del mínimo o arriba del máximo.'
                 ]
             }
         },
         noshow_diarios: {
             default: {
-                resumen: 'Cantidad de clientes con cita que no se presentaron cada día del mes.',
-                queMuestra: 'Conteo diario de inasistencias ("No Show") alineado con los mismos días que la gráfica de citas.',
-                fuente: 'Citas marcadas como "No Show" (no asistió) en la App de Citas / Prepiking.',
+                resumen: 'Porcentaje real (%) de citas programadas que no asistieron cada día y promedio por día de la semana.',
+                queMuestra: 'Proporción justa de inasistencias (No Show ÷ Citas del día × 100%) sincronizada con los filtros de Control de Citas, más el % acumulado de todos los Lunes, Martes, Miércoles, Jueves, Viernes y Sábados.',
+                fuente: 'Citas programadas hasta hoy marcadas como No Show en la App de Citas / Prepiking.',
                 comoLeer: [
-                    'Entre más baja y pegada a cero esté la línea roja, mejor asistencia hubo.',
-                    'Los picos altos señalan días con muchas faltas; revisa la tabla "Motivos de No Show" abajo para ver por qué faltaron.'
+                    'La tira superior muestra qué días de la semana (Lun–Sáb) tienen mayor % histórico de inasistencia en el mes.',
+                    'Línea verde punteada = meta del 5%. Puntos verdes ≤ 5%; puntos rojos > 5%. Pasa el cursor para ver el conteo exacto (ej. 3 de 12 citas).'
                 ]
             }
         },
         sleeping_diarios: {
             default: {
-                resumen: 'Vehículos que se quedaron abiertos sin entregar de un día para otro.',
-                queMuestra: 'Número de autos rezagados ("Sleeping Over") acumulados cada día hábil del mes (sin contar domingos).',
-                fuente: 'Control de entradas y salidas de unidades en la App de Citas / Prepiking.',
+                resumen: 'Unidades que durmieron en taller cada noche (Mantenimiento vs. Rep./Diag.) y qué carros exactos fueron.',
+                queMuestra: 'Ocupación real nocturna día por día para detectar si es el mismo vehículo acumulando varios días o son unidades distintas.',
+                fuente: 'Cruce en vivo de unidades abiertas (citas_diarias) y entregadas con ≥ 1 día de estancia (historial_completado).',
                 comoLeer: [
-                    'Un valor en 0 (barra gris) es lo ideal: significa que no quedaron autos pendientes ese día.',
-                    'Barras ámbar indican cuántos autos durmieron en taller sin entregarse ese día.'
+                    'Azul = Mantenimientos; Ámbar = Reparaciones y Diagnósticos. Pasa el cursor sobre cualquier barra para ver las placas y el día de estancia de cada carro.',
+                    'Revisa abajo las 2 tablas exclusivas (Mantenimientos vs. Rep./Diag.) para ver fecha de ingreso, salida y días totales en taller.'
+                ]
+            }
+        },
+        motivos_noshow: {
+            default: {
+                resumen: 'Principales motivos de inasistencia mostrando cuántos sí se lograron reagendar vs. cuántos se perdieron.',
+                queMuestra: 'Cada barra agrupa las citas No Show por motivo y las divide en Reagendadas (verde) y Perdidas sin reagendar (rojo).',
+                fuente: 'Motivo de No Show y estatus de reagendamiento capturados en Control de Citas / Prepiking.',
+                comoLeer: [
+                    'Verde = clientes rescatados que sí reagendaron cita; Rojo = citas perdidas que ya no volvieron a agendar.',
+                    'El texto al final de cada barra muestra el total y cuántos se reagendaron.'
                 ]
             }
         },

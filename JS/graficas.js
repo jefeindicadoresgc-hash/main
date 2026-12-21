@@ -7,6 +7,7 @@ const instanciasGraficas = {
     citasDiarias: null,
     noShowDiarios: null,
     sleepingDiarios: null,
+    motivosNoShow: null,
     rentabilidadLineas: null,
     asesoresVentasDetalle: null,
     asesoresKpiRef: null,
@@ -28,6 +29,9 @@ const PALETA = {
 };
 
 let timerDebounceGraficas = null;
+const graficasYaAnimadas = new Set();
+let dashPrimerRenderHecho = false;
+let timerDashFallback = null;
 
 function formatearEjeDinero(valor) {
     const num = window.parseNumero ? window.parseNumero(valor) : (parseFloat(valor) || 0);
@@ -71,8 +75,15 @@ function renderizarGrafica(clave, canvasId, config) {
     const canvas = document.getElementById(canvasId);
     if (!canvas || typeof Chart === 'undefined') return;
     try {
+        const yaAnimada = graficasYaAnimadas.has(clave);
+        config.options = config.options || {};
+        config.options.animation = yaAnimada
+            ? false
+            : { duration: 380, easing: 'easeOutQuart' };
+
         if (instanciasGraficas[clave]) instanciasGraficas[clave].destroy();
         instanciasGraficas[clave] = new Chart(canvas.getContext('2d'), config);
+        graficasYaAnimadas.add(clave);
     } catch (err) {
         console.error(`Error renderizando gráfica (${clave}):`, err);
     }
@@ -107,13 +118,20 @@ function dibujarTermometro30() {
         'Órdenes Normales'
     ];
 
+    const alcMant = Number.isFinite(window.alcanceMantPct)
+        ? parseFloat(window.alcanceMantPct.toFixed(1))
+        : leerPorcentajeDOM('citas-mant-fact-sub');
+    const alcOrd = Number.isFinite(window.alcanceOrdPct)
+        ? parseFloat(window.alcanceOrdPct.toFixed(1))
+        : leerPorcentajeDOM('ret-alcance-ord');
+
     const valores = [
         leerPorcentajeDOM('kpi-alcance'),
         leerPorcentajeDOM('alcance-tot-ref'),
         leerPorcentajeDOM('tot-alc-comp'),
         parseFloat(alcAsesores.toFixed(1)),
-        leerPorcentajeDOM('ret-alcance-mant'),
-        leerPorcentajeDOM('ret-alcance-ord')
+        alcMant,
+        alcOrd
     ];
 
     const colores = valores.map(v => v >= pctIdeal ? PALETA.verde : PALETA.rojo);
@@ -385,25 +403,212 @@ function dibujarGraficaTaller() {
 }
 // #endregion
 
-// #region 4B. GRÁFICAS DE CITAS (CONTROL DIARIO, NO SHOW Y SLEEPING OVER)
+// #region 4B. GRÁFICAS DE CITAS (CONTROL DIARIO, NO SHOW EN % Y SLEEPING OVER)
+const RANGO_IDEAL_CITAS_KEY = 'hyundai_citas_rango_ideal_v1';
+
+function leerRangoIdealCitasGuardado() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(RANGO_IDEAL_CITAS_KEY) || 'null');
+        if (raw && Number.isFinite(Number(raw.lci)) && Number.isFinite(Number(raw.lcs))) {
+            const lci = Math.max(0, Math.min(98, Math.round(Number(raw.lci))));
+            const lcs = Math.max(lci + 1, Math.min(99, Math.round(Number(raw.lcs))));
+            return { lci, lcs };
+        }
+    } catch { /* sin storage */ }
+    return { lci: 8, lcs: 16 };
+}
+
+function inicializarControlesFiltrosCitas() {
+    const btn = document.getElementById('btnFiltrosCitasGraf');
+    const pop = document.getElementById('popoverFiltrosCitasGraf');
+    const selTipo = document.getElementById('select-tipo-citas-graf');
+
+    if (btn && pop && !btn.dataset.boundPopover) {
+        btn.dataset.boundPopover = '1';
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pop.classList.toggle('oculto');
+        });
+        pop.addEventListener('click', (e) => e.stopPropagation());
+        document.addEventListener('click', () => pop.classList.add('oculto'));
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') pop.classList.add('oculto');
+        });
+    }
+
+    if (selTipo && !selTipo.dataset.boundTipo) {
+        selTipo.dataset.boundTipo = '1';
+        selTipo.addEventListener('change', () => {
+            actualizarEtiquetaBotonFiltrosCitas();
+            window.dibujarGraficaCitasDiarias();
+            window.dibujarGraficaNoShowDiarios();
+            window.dibujarGraficaSleepingDiarios();
+            window.dibujarGraficaMotivosNoShow();
+        });
+    }
+}
+
+function actualizarEtiquetaBotonFiltrosCitas() {
+    const lbl = document.getElementById('lblFiltrosCitasGraf');
+    const selSem = document.getElementById('select-semana-citas-graf');
+    const selTipo = document.getElementById('select-tipo-citas-graf');
+    if (!lbl) return;
+
+    const txtSem = selSem && selSem.value !== 'ALL'
+        ? (selSem.options[selSem.selectedIndex]?.text || '').split('(')[0].trim()
+        : 'Mes completo';
+    const mapaTipo = {
+        todos: 'Todos',
+        mantenimiento: 'Mant.',
+        diag_rep: 'Diag./Rep.'
+    };
+    const tipoVal = selTipo?.value || 'todos';
+    lbl.innerText = `⚙ ${txtSem} · ${mapaTipo[tipoVal] || 'Todos'}`;
+}
+
+function obtenerRangoIdealCitas() {
+    inicializarControlesFiltrosCitas();
+    const inpLci = document.getElementById('input-citas-lci');
+    const inpLcs = document.getElementById('input-citas-lcs');
+    const guardado = leerRangoIdealCitasGuardado();
+
+    if (inpLci && inpLcs) {
+        if (!inpLci.dataset.initRango) {
+            inpLci.dataset.initRango = '1';
+            inpLci.value = String(guardado.lci);
+            inpLcs.value = String(guardado.lcs);
+            const onCambioRango = () => {
+                let vLci = parseInt(inpLci.value, 10);
+                let vLcs = parseInt(inpLcs.value, 10);
+                if (isNaN(vLci) || vLci < 0) vLci = 0;
+                if (isNaN(vLcs) || vLcs <= vLci) vLcs = vLci + 1;
+                if (vLcs > 99) vLcs = 99;
+                inpLci.value = String(vLci);
+                inpLcs.value = String(vLcs);
+                try { localStorage.setItem(RANGO_IDEAL_CITAS_KEY, JSON.stringify({ lci: vLci, lcs: vLcs })); } catch { /* cuota */ }
+                window.dibujarGraficaCitasDiarias();
+            };
+            inpLci.addEventListener('change', onCambioRango);
+            inpLcs.addEventListener('change', onCambioRango);
+        }
+        const lci = Math.max(0, parseInt(inpLci.value, 10) || 0);
+        const lcs = Math.max(lci + 1, parseInt(inpLcs.value, 10) || (lci + 1));
+        return { lci, lcs };
+    }
+    return guardado;
+}
+
+window.poblarSemanasCitasGrafica = function (mesStr, anioStr) {
+    inicializarControlesFiltrosCitas();
+    const sel = document.getElementById('select-semana-citas-graf');
+    if (!sel) return;
+
+    const clavePeriodo = `${anioStr}_${mesStr}`;
+    const prevVal = sel.dataset.periodo === clavePeriodo ? sel.value : 'ALL';
+    sel.dataset.periodo = clavePeriodo;
+
+    const mesIdx = parseInt(mesStr, 10) - 1;
+    const anio = parseInt(anioStr, 10);
+    if (isNaN(mesIdx) || isNaN(anio)) return;
+
+    const totalDias = new Date(anio, mesIdx + 1, 0).getDate();
+    const opciones = [`<option value="ALL">Mes completo</option>`];
+    let ini = 1;
+    let num = 1;
+    while (ini <= totalDias) {
+        const dSem = new Date(anio, mesIdx, ini).getDay();
+        const fin = Math.min(totalDias, ini + (dSem === 0 ? 0 : 7 - dSem));
+        const val = `${ini}-${fin}`;
+        const lbl = `Sem ${num} (${String(ini).padStart(2, '0')}–${String(fin).padStart(2, '0')}/${mesStr})`;
+        opciones.push(`<option value="${val}">${lbl}</option>`);
+        ini = fin + 1;
+        num++;
+    }
+
+    sel.innerHTML = opciones.join('');
+    if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+    else sel.value = 'ALL';
+
+    if (!sel.dataset.boundSemana) {
+        sel.dataset.boundSemana = '1';
+        sel.addEventListener('change', () => {
+            actualizarEtiquetaBotonFiltrosCitas();
+            window.dibujarGraficaCitasDiarias();
+            window.dibujarGraficaNoShowDiarios();
+            window.dibujarGraficaSleepingDiarios();
+            window.dibujarGraficaMotivosNoShow();
+        });
+    }
+    actualizarEtiquetaBotonFiltrosCitas();
+};
+
+function obtenerSerieCitasFiltrada(dataCitas) {
+    const base = dataCitas || { dias: [], diasCompletos: [], diasNumeros: [], diasSemIdx: [], conteos: [], noShows: [], porTipo: {} };
+    const tipo = document.getElementById('select-tipo-citas-graf')?.value || 'todos';
+    const serieTipo = base.porTipo?.[tipo] || { conteos: base.conteos || [], noShows: base.noShows || [] };
+
+    const sel = document.getElementById('select-semana-citas-graf');
+    const val = sel ? sel.value : 'ALL';
+    const etiquetasTipo = {
+        todos: 'Todos',
+        mantenimiento: 'Mantenimientos',
+        diag_rep: 'Rep. y Diag.'
+    };
+
+    const datosMesTipo = {
+        dias: base.dias || [],
+        diasCompletos: base.diasCompletos || base.dias || [],
+        diasNumeros: base.diasNumeros || [],
+        diasSemIdx: base.diasSemIdx || [],
+        conteos: serieTipo.conteos || [],
+        noShows: serieTipo.noShows || [],
+        tipo,
+        etiquetaTipo: etiquetasTipo[tipo] || 'Todos'
+    };
+
+    if (!val || val === 'ALL' || !Array.isArray(datosMesTipo.diasNumeros)) {
+        return { ...datosMesTipo, etiquetaSemana: '', mesCompleto: datosMesTipo };
+    }
+
+    const [dIni, dFin] = val.split('-').map(Number);
+    const idxs = [];
+    for (let i = 0; i < datosMesTipo.diasNumeros.length; i++) {
+        const dn = datosMesTipo.diasNumeros[i];
+        if (dn >= dIni && dn <= dFin) idxs.push(i);
+    }
+    const etiquetaSemana = sel.options[sel.selectedIndex]?.text || '';
+    return {
+        dias: idxs.map(i => datosMesTipo.dias[i]),
+        diasCompletos: idxs.map(i => datosMesTipo.diasCompletos[i] || datosMesTipo.dias[i]),
+        diasNumeros: idxs.map(i => datosMesTipo.diasNumeros[i]),
+        diasSemIdx: idxs.map(i => datosMesTipo.diasSemIdx[i]),
+        conteos: idxs.map(i => datosMesTipo.conteos[i]),
+        noShows: idxs.map(i => datosMesTipo.noShows[i] || 0),
+        tipo,
+        etiquetaTipo: datosMesTipo.etiquetaTipo,
+        etiquetaSemana,
+        mesCompleto: datosMesTipo
+    };
+}
+
 window.dibujarGraficaCitasDiarias = function () {
     const canvas = document.getElementById('chartCitasDiarias');
     if (!canvas || typeof Chart === 'undefined') return;
 
-    const LCI = 8;
-    const LCS = 16;
-    const dataCitas = window.datosCitasDiariasGrafica || { dias: [], conteos: [] };
+    const { lci: LCI, lcs: LCS } = obtenerRangoIdealCitas();
+    const dataCitas = obtenerSerieCitasFiltrada(window.datosCitasDiariasGrafica);
     const hayDatos = Array.isArray(dataCitas.dias) && dataCitas.dias.length > 0;
+
+    const tit = document.getElementById('titulo-citas-diarias');
+    if (tit) {
+        tit.innerText = dataCitas.tipo === 'todos'
+            ? 'Control de Citas Diarias'
+            : `Control de Citas · ${dataCitas.etiquetaTipo}`;
+    }
 
     const conteos = hayDatos ? dataCitas.conteos : [0];
     const suma = conteos.reduce((acc, n) => acc + n, 0);
     const promedio = hayDatos ? (suma / conteos.length) : 0;
-
-    const pill = document.getElementById('citas-promedio-pill');
-    if (pill) {
-        pill.innerText = `Promedio: ${promedio.toFixed(1)} / día · Mín: ${LCI} · Máx: ${LCS}`;
-        pill.style.color = (promedio >= LCI && promedio <= LCS) ? 'var(--color-ok)' : 'var(--color-error)';
-    }
 
     const maxDato = Math.max(...conteos, LCS);
     const ejeYMax = Math.ceil((maxDato + 2) / 2) * 2;
@@ -414,29 +619,37 @@ window.dibujarGraficaCitasDiarias = function () {
     const pluginLimitesControl = {
         id: 'limitesControlCitas',
         afterDatasetsDraw(chart) {
-            const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+            const { ctx, chartArea: { left, right, top, bottom }, scales: { y } } = chart;
             const lineas = [
-                { valor: LCS, color: PALETA.rojo, texto: `Máx. ${LCS}` },
-                { valor: promedio, color: PALETA.verde, texto: `Prom. ${promedio.toFixed(1)}` },
-                { valor: LCI, color: PALETA.rojo, texto: `Mín. ${LCI}` }
-            ];
+                { valor: LCS, color: PALETA.rojo, texto: `Máx. ${LCS}`, yReal: y.getPixelForValue(LCS) },
+                { valor: promedio, color: PALETA.verde, texto: `Prom. ${promedio.toFixed(1)}`, yReal: y.getPixelForValue(promedio) },
+                { valor: LCI, color: PALETA.rojo, texto: `Mín. ${LCI}`, yReal: y.getPixelForValue(LCI) }
+            ].filter(l => !(l.valor === 0 && !hayDatos));
 
             ctx.save();
             lineas.forEach(l => {
-                if (l.valor === 0 && !hayDatos) return;
-                const yPos = y.getPixelForValue(l.valor);
                 ctx.beginPath();
-                ctx.lineWidth = 1.8;
+                ctx.lineWidth = 1.7;
                 ctx.strokeStyle = l.color;
-                ctx.moveTo(left, yPos);
-                ctx.lineTo(right, yPos);
+                ctx.moveTo(left, l.yReal);
+                ctx.lineTo(right, l.yReal);
                 ctx.stroke();
+            });
 
+            const ordenadas = [...lineas].sort((a, b) => a.yReal - b.yReal);
+            ordenadas.forEach((l, idx) => {
+                l.yTexto = Math.max(top + 7, Math.min(bottom - 7, l.yReal));
+                if (idx > 0 && (l.yTexto - ordenadas[idx - 1].yTexto) < 13) {
+                    l.yTexto = Math.min(bottom - 7, ordenadas[idx - 1].yTexto + 13);
+                }
+            });
+
+            ctx.font = "700 10.5px 'Inter', sans-serif";
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ordenadas.forEach(l => {
                 ctx.fillStyle = l.color;
-                ctx.font = "700 11px 'Inter', sans-serif";
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(l.texto, right + 8, yPos);
+                ctx.fillText(l.texto, right + 7, l.yTexto);
             });
             ctx.restore();
         }
@@ -481,7 +694,7 @@ window.dibujarGraficaCitasDiarias = function () {
                             const estado = val < LCI
                                 ? ` (Por debajo del mínimo de ${LCI})`
                                 : (val > LCS ? ` (Arriba del máximo de ${LCS})` : ` (En rango ideal ${LCI}–${LCS})`);
-                            return ` Citas del día: ${val}${estado}`;
+                            return ` Citas (${dataCitas.etiquetaTipo}): ${val}${estado}`;
                         }
                     }
                 }
@@ -507,38 +720,130 @@ window.dibujarGraficaNoShowDiarios = function () {
     const canvas = document.getElementById('chartNoShowDiarios');
     if (!canvas || typeof Chart === 'undefined') return;
 
-    const dataCitas = window.datosCitasDiariasGrafica || { dias: [], noShows: [] };
+    const dataCitas = obtenerSerieCitasFiltrada(window.datosCitasDiariasGrafica);
     const hayDatos = Array.isArray(dataCitas.dias) && dataCitas.dias.length > 0;
+    const conteos = hayDatos ? (dataCitas.conteos || []) : [0];
     const noShows = hayDatos ? (dataCitas.noShows || []) : [0];
 
-    const suma = noShows.reduce((acc, n) => acc + n, 0);
-    const promedio = hayDatos ? (suma / noShows.length) : 0;
+    // Porcentaje diario real: (No Show del día / Citas del día) * 100
+    const pctDiarios = hayDatos
+        ? noShows.map((ns, i) => {
+            const c = conteos[i] || 0;
+            return c > 0 ? Number(((ns / c) * 100).toFixed(1)) : 0;
+        })
+        : [0];
+
+    const totNsPeriodo = noShows.reduce((acc, n) => acc + n, 0);
+    const totCitasPeriodo = conteos.reduce((acc, n) => acc + n, 0);
+    const promedioPct = totCitasPeriodo > 0 ? (totNsPeriodo / totCitasPeriodo) * 100 : 0;
+
+    const titNs = document.getElementById('titulo-noshow-diarios');
+    if (titNs) {
+        titNs.innerText = dataCitas.tipo === 'todos'
+            ? 'No Show Diario (%)'
+            : `No Show (%) · ${dataCitas.etiquetaTipo}`;
+    }
 
     const pill = document.getElementById('noshow-promedio-pill');
     if (pill) {
-        pill.innerText = `Total mes: ${suma} · Promedio: ${promedio.toFixed(1)} / día`;
-        pill.style.color = suma > 0 ? 'var(--color-error)' : 'var(--color-ok)';
+        const pref = dataCitas.etiquetaSemana ? `${dataCitas.etiquetaSemana.split(' ')[0]} ${dataCitas.etiquetaSemana.split(' ')[1]} · ` : '';
+        pill.innerText = `${pref}Prom: ${promedioPct.toFixed(1)}%`;
+        pill.style.color = promedioPct > 5 ? 'var(--color-error)' : 'var(--color-ok)';
     }
 
-    const maxDato = Math.max(...noShows, 3);
+    // Tira fija de % promedio por día de la semana (todos los Lunes, todos los Martes, ..., Sábados del mes)
+    const stripEl = document.getElementById('noshow-dias-semana-strip');
+    if (stripEl) {
+        const baseMes = dataCitas.mesCompleto || dataCitas;
+        const accDiaSem = {
+            1: { lbl: 'Lun', largo: 'Lunes', citas: 0, ns: 0 },
+            2: { lbl: 'Mar', largo: 'Martes', citas: 0, ns: 0 },
+            3: { lbl: 'Mié', largo: 'Miércoles', citas: 0, ns: 0 },
+            4: { lbl: 'Jue', largo: 'Jueves', citas: 0, ns: 0 },
+            5: { lbl: 'Vie', largo: 'Viernes', citas: 0, ns: 0 },
+            6: { lbl: 'Sáb', largo: 'Sábados', citas: 0, ns: 0 }
+        };
+        const semIdxs = baseMes.diasSemIdx || [];
+        for (let i = 0; i < semIdxs.length; i++) {
+            const slot = accDiaSem[semIdxs[i]];
+            if (!slot) continue;
+            slot.citas += (baseMes.conteos[i] || 0);
+            slot.ns += (baseMes.noShows[i] || 0);
+        }
+        stripEl.innerHTML = [1, 2, 3, 4, 5, 6].map(k => {
+            const d = accDiaSem[k];
+            if (d.citas === 0) {
+                return `<div class="ns-dia-chip" title="Sin citas registradas en ${d.largo}"><span>${d.lbl}</span><strong>—</strong></div>`;
+            }
+            const pct = (d.ns / d.citas) * 100;
+            const cls = pct > 5 ? 'ns-alerta' : 'ns-ok';
+            return `<div class="ns-dia-chip ${cls}" title="Todos los ${d.largo}: ${d.ns} No Show de ${d.citas} citas (${pct.toFixed(1)}%)">
+                <span>${d.lbl}</span>
+                <strong>${pct.toFixed(1)}%</strong>
+            </div>`;
+        }).join('');
+    }
+
+    const maxPct = Math.max(...pctDiarios, 10);
+    const yMaxPct = Math.min(100, Math.ceil((maxPct + 5) / 5) * 5);
+
+    const pluginLineasNoShowPct = {
+        id: 'lineasNoShowPct',
+        afterDatasetsDraw(chart) {
+            const { ctx, chartArea: { left, right, top, bottom }, scales: { y } } = chart;
+            const lineas = [
+                { valor: promedioPct, color: PALETA.rojo, texto: `Prom. ${promedioPct.toFixed(1)}%`, dashed: false, yReal: y.getPixelForValue(promedioPct) },
+                { valor: 5, color: PALETA.verde, texto: 'Meta 5%', dashed: true, yReal: y.getPixelForValue(5) }
+            ].filter(l => !(l.valor === 0 && !hayDatos));
+
+            ctx.save();
+            lineas.forEach(l => {
+                ctx.beginPath();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = l.color;
+                ctx.setLineDash(l.dashed ? [4, 4] : []);
+                ctx.moveTo(left, l.yReal);
+                ctx.lineTo(right, l.yReal);
+                ctx.stroke();
+            });
+            ctx.setLineDash([]);
+
+            const ordenadas = [...lineas].sort((a, b) => a.yReal - b.yReal);
+            ordenadas.forEach((l, idx) => {
+                l.yTexto = Math.max(top + 7, Math.min(bottom - 7, l.yReal));
+                if (idx > 0 && (l.yTexto - ordenadas[idx - 1].yTexto) < 13) {
+                    l.yTexto = Math.min(bottom - 7, ordenadas[idx - 1].yTexto + 13);
+                }
+            });
+
+            ctx.font = "700 10.5px 'Inter', sans-serif";
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ordenadas.forEach(l => {
+                ctx.fillStyle = l.color;
+                ctx.fillText(l.texto, right + 7, l.yTexto);
+            });
+            ctx.restore();
+        }
+    };
 
     renderizarGrafica('noShowDiarios', 'chartNoShowDiarios', {
         type: 'line',
         data: {
             labels: hayDatos ? dataCitas.dias : ['Sin datos'],
             datasets: [{
-                label: 'No Show del día',
-                data: noShows,
+                label: '% No Show del día',
+                data: pctDiarios,
                 borderColor: PALETA.rojo,
-                backgroundColor: 'rgba(184, 50, 39, 0.08)',
+                backgroundColor: 'rgba(184, 50, 39, 0.09)',
                 fill: true,
                 borderWidth: 2,
                 tension: 0,
-                pointBackgroundColor: PALETA.rojo,
+                pointBackgroundColor: pctDiarios.map(p => p > 5 ? PALETA.rojo : PALETA.verde),
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 1.5,
-                pointRadius: 4,
-                pointHoverRadius: 6
+                pointRadius: 4.2,
+                pointHoverRadius: 6.5
             }]
         },
         options: {
@@ -558,10 +863,10 @@ window.dibujarGraficaNoShowDiarios = function () {
                             return (dataCitas.diasCompletos && dataCitas.diasCompletos[idx]) || items[0].label;
                         },
                         label: (ctx) => {
-                            const val = ctx.parsed.y || 0;
-                            const citasDia = (dataCitas.conteos && dataCitas.conteos[ctx.dataIndex]) || 0;
-                            const pctTxt = citasDia > 0 ? ` (${Math.round((val / citasDia) * 100)}% de ${citasDia} citas)` : '';
-                            return ` No asistieron (No Show): ${val}${pctTxt}`;
+                            const pct = ctx.parsed.y || 0;
+                            const nsDia = noShows[ctx.dataIndex] || 0;
+                            const citasDia = conteos[ctx.dataIndex] || 0;
+                            return ` No Show: ${pct.toFixed(1)}% (${nsDia} de ${citasDia} citas)`;
                         }
                     }
                 }
@@ -573,7 +878,140 @@ window.dibujarGraficaNoShowDiarios = function () {
                 },
                 y: {
                     beginAtZero: true,
-                    suggestedMax: maxDato + 1,
+                    max: yMaxPct,
+                    grid: { color: PALETA.bordeGrid },
+                    ticks: {
+                        color: PALETA.grisTexto,
+                        font: { family: "'Inter', sans-serif", size: 11 },
+                        callback: (v) => `${v}%`
+                    }
+                }
+            }
+        },
+        plugins: [pluginLineasNoShowPct]
+    });
+};
+
+window.dibujarGraficaSleepingDiarios = function () {
+    const canvas = document.getElementById('chartSleepingDiarios');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    const dataSleep = window.datosSleepingGrafica || {
+        labels: [], diasNumeros: [], conteos: [], mantConteos: [], diagRepConteos: [],
+        carrosPorDia: [], mantCarrosPorDia: [], diagRepCarrosPorDia: [],
+        abiertosHoy: 0, abiertosMantHoy: 0, abiertosDiagRepHoy: 0,
+        promDias: 0, promDiasMant: 0, promDiasDiagRep: 0
+    };
+
+    const tipo = document.getElementById('select-tipo-citas-graf')?.value || 'todos';
+    const selSem = document.getElementById('select-semana-citas-graf')?.value || 'ALL';
+
+    let idxs = (dataSleep.labels || []).map((_, i) => i);
+    if (selSem !== 'ALL' && Array.isArray(dataSleep.diasNumeros)) {
+        const [dIni, dFin] = selSem.split('-').map(Number);
+        idxs = idxs.filter(i => {
+            const dn = dataSleep.diasNumeros[i];
+            return dn >= dIni && dn <= dFin;
+        });
+    }
+
+    const labels = idxs.map(i => dataSleep.labels[i]);
+    const hayDatos = labels.length > 0;
+    const mantArr = hayDatos ? idxs.map(i => dataSleep.mantConteos?.[i] || 0) : [0];
+    const drArr = hayDatos ? idxs.map(i => dataSleep.diagRepConteos?.[i] || 0) : [0];
+    const carrosRef = tipo === 'mantenimiento'
+        ? idxs.map(i => dataSleep.mantCarrosPorDia?.[i] || [])
+        : (tipo === 'diag_rep'
+            ? idxs.map(i => dataSleep.diagRepCarrosPorDia?.[i] || [])
+            : idxs.map(i => dataSleep.carrosPorDia?.[i] || []));
+
+    const tit = document.getElementById('titulo-sleeping-diarios');
+    if (tit) {
+        tit.innerText = tipo === 'mantenimiento'
+            ? 'Autos sin Entregar · Mantenimientos'
+            : (tipo === 'diag_rep' ? 'Autos sin Entregar · Rep. y Diag.' : 'Autos sin Entregar (Sleeping Over)');
+    }
+
+    const ab = tipo === 'mantenimiento'
+        ? (dataSleep.abiertosMantHoy || 0)
+        : (tipo === 'diag_rep' ? (dataSleep.abiertosDiagRepHoy || 0) : (dataSleep.abiertosHoy || 0));
+    const prom = tipo === 'mantenimiento'
+        ? Number(dataSleep.promDiasMant || 0)
+        : (tipo === 'diag_rep' ? Number(dataSleep.promDiasDiagRep || 0) : Number(dataSleep.promDias || 0));
+
+    const pill = document.getElementById('sleeping-total-pill');
+    if (pill) {
+        pill.innerText = `Abiertos hoy: ${ab} · Prom. estancia: ${prom.toFixed(1)} d`;
+        pill.style.color = ab > 0 ? 'var(--color-error)' : 'var(--color-ok)';
+    }
+
+    const datasets = [];
+    if (tipo === 'todos' || tipo === 'mantenimiento') {
+        datasets.push({
+            label: 'Mantenimientos',
+            data: mantArr,
+            backgroundColor: '#1d4ed8',
+            borderRadius: 4,
+            maxBarThickness: 26
+        });
+    }
+    if (tipo === 'todos' || tipo === 'diag_rep') {
+        datasets.push({
+            label: 'Rep. y Diagnóstico',
+            data: drArr,
+            backgroundColor: PALETA.alerta,
+            borderRadius: 4,
+            maxBarThickness: 26
+        });
+    }
+
+    const totArr = hayDatos
+        ? idxs.map((_, pos) => (tipo === 'mantenimiento' ? mantArr[pos] : (tipo === 'diag_rep' ? drArr[pos] : mantArr[pos] + drArr[pos])))
+        : [0];
+
+    renderizarGrafica('sleepingDiarios', 'chartSleepingDiarios', {
+        type: 'bar',
+        data: {
+            labels: hayDatos ? labels : ['Sin datos'],
+            datasets
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: datasets.length > 1,
+                    position: 'top',
+                    align: 'end',
+                    labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 10.5 } }
+                },
+                tooltip: {
+                    backgroundColor: PALETA.negro,
+                    padding: 10,
+                    cornerRadius: 8,
+                    callbacks: {
+                        afterBody: (items) => {
+                            if (!hayDatos || !items.length) return '';
+                            const idx = items[0].dataIndex;
+                            const carros = carrosRef[idx] || [];
+                            if (carros.length === 0) return '\nSin autos durmiendo en taller.';
+                            const top = carros.slice(0, 6).map(c => `• ${c}`);
+                            if (carros.length > 6) top.push(`+ ${carros.length - 6} más...`);
+                            return ['\nUnidades en taller esa noche:', ...top];
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    stacked: true,
+                    grid: { display: false },
+                    ticks: { color: PALETA.grisTexto, font: { family: "'Inter', sans-serif", size: 10.5, weight: '600' } }
+                },
+                y: {
+                    stacked: true,
+                    beginAtZero: true,
+                    suggestedMax: Math.max(...totArr, 3) + 1,
                     grid: { color: PALETA.bordeGrid },
                     ticks: { stepSize: 1, precision: 0, color: PALETA.grisTexto, font: { family: "'Inter', sans-serif", size: 11 } }
                 }
@@ -582,63 +1020,162 @@ window.dibujarGraficaNoShowDiarios = function () {
     });
 };
 
-window.dibujarGraficaSleepingDiarios = function () {
-    const canvas = document.getElementById('chartSleepingDiarios');
+window.dibujarGraficaMotivosNoShow = function () {
+    const canvas = document.getElementById('chartMotivosNoShow');
     if (!canvas || typeof Chart === 'undefined') return;
 
-    const dataSleep = window.datosSleepingGrafica || { labels: [], conteos: [] };
-    const hayDatos = Array.isArray(dataSleep.labels) && dataSleep.labels.length > 0;
-    const conteos = hayDatos ? dataSleep.conteos : [0];
-    const totalSleep = conteos.reduce((acc, n) => acc + n, 0);
+    const tipo = document.getElementById('select-tipo-citas-graf')?.value || 'todos';
+    const selSem = document.getElementById('select-semana-citas-graf')?.value || 'ALL';
+    const registros = Array.isArray(window.datosNoShowRegistros) ? window.datosNoShowRegistros : null;
 
-    const pill = document.getElementById('sleeping-total-pill');
-    if (pill) {
-        pill.innerText = `Total rezago mes: ${totalSleep} unidad(es)`;
-        pill.style.color = totalSleep > 0 ? 'var(--color-alerta)' : 'var(--color-ok)';
+    const tit = document.getElementById('titulo-motivos-noshow');
+    if (tit) {
+        tit.innerText = tipo === 'mantenimiento'
+            ? 'Motivos de No Show · Mantenimientos'
+            : (tipo === 'diag_rep' ? 'Motivos de No Show · Rep. y Diag.' : 'Motivos de No Show (Reagendados vs. Perdidos)');
     }
 
-    renderizarGrafica('sleepingDiarios', 'chartSleepingDiarios', {
+    let items = [];
+    let tot = 0;
+    let reag = 0;
+
+    if (registros) {
+        let filtrados = registros;
+        if (tipo !== 'todos') {
+            filtrados = filtrados.filter(r => r.grupoTipo === tipo);
+        }
+        if (selSem !== 'ALL') {
+            const [dIni, dFin] = selSem.split('-').map(Number);
+            filtrados = filtrados.filter(r => r.diaNum >= dIni && r.diaNum <= dFin);
+        }
+
+        const conteo = {};
+        filtrados.forEach(r => {
+            const m = r.motivo || 'No Especificado';
+            if (!conteo[m]) conteo[m] = { total: 0, reagendados: 0, perdidos: 0 };
+            conteo[m].total++;
+            tot++;
+            if (r.reagendo) {
+                conteo[m].reagendados++;
+                reag++;
+            } else {
+                conteo[m].perdidos++;
+            }
+        });
+        items = Object.entries(conteo)
+            .map(([motivo, info]) => ({ motivo, ...info }))
+            .sort((a, b) => b.total - a.total)
+            .slice(0, 8);
+    } else {
+        const dataMot = window.datosMotivosNoShowGrafica || { items: [], totalNoShow: 0, totalReagendados: 0 };
+        items = Array.isArray(dataMot.items) ? dataMot.items.slice(0, 8) : [];
+        tot = dataMot.totalNoShow || 0;
+        reag = dataMot.totalReagendados || 0;
+    }
+
+    const hayDatos = items.length > 0;
+
+    const pill = document.getElementById('motivos-reag-pill');
+    if (pill) {
+        const pct = tot > 0 ? Math.round((reag / tot) * 100) : 0;
+        pill.innerText = `Reagendados: ${reag} de ${tot} (${pct}%)`;
+        pill.style.color = pct >= 50 ? 'var(--color-ok)' : (tot > 0 ? 'var(--color-error)' : 'var(--texto-secundario)');
+    }
+
+    const labels = hayDatos
+        ? items.map(it => it.motivo.length > 26 ? `${it.motivo.slice(0, 25)}…` : it.motivo)
+        : ['Sin No Show registrados'];
+    const reagData = hayDatos ? items.map(it => it.reagendados) : [0];
+    const perdData = hayDatos ? items.map(it => it.perdidos) : [0];
+    const maxTot = hayDatos ? Math.max(...items.map(it => it.total), 2) : 2;
+
+    const pluginEtiquetasMotivos = {
+        id: 'etiquetasMotivosNoShow',
+        afterDatasetsDraw(chart) {
+            if (!hayDatos) return;
+            const { ctx, scales: { x, y } } = chart;
+            ctx.save();
+            ctx.font = "700 10.5px 'Inter', sans-serif";
+            ctx.fillStyle = PALETA.negro;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            items.forEach((it, idx) => {
+                const xPos = x.getPixelForValue(it.total);
+                const yPos = y.getPixelForValue(idx);
+                ctx.fillText(`${it.total} (${it.reagendados} reag.)`, xPos + 6, yPos);
+            });
+            ctx.restore();
+        }
+    };
+
+    renderizarGrafica('motivosNoShow', 'chartMotivosNoShow', {
         type: 'bar',
         data: {
-            labels: hayDatos ? dataSleep.labels : ['Sin datos'],
-            datasets: [{
-                label: 'Sleeping Over',
-                data: conteos,
-                backgroundColor: conteos.map(v => v > 0 ? PALETA.alerta : PALETA.grisSuave),
-                borderRadius: 6,
-                maxBarThickness: 32
-            }]
+            labels,
+            datasets: [
+                {
+                    label: 'Reagendó',
+                    data: reagData,
+                    backgroundColor: PALETA.verde,
+                    borderRadius: 4,
+                    maxBarThickness: 20
+                },
+                {
+                    label: 'Perdida (Sin reagendar)',
+                    data: perdData,
+                    backgroundColor: PALETA.rojo,
+                    borderRadius: 4,
+                    maxBarThickness: 20
+                }
+            ]
         },
         options: {
+            indexAxis: 'y',
             responsive: true,
             maintainAspectRatio: false,
+            layout: { padding: { right: 76 } },
             plugins: {
-                legend: { display: false },
+                legend: {
+                    display: true,
+                    position: 'top',
+                    align: 'end',
+                    labels: { boxWidth: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 10.5 } }
+                },
                 tooltip: {
                     backgroundColor: PALETA.negro,
                     padding: 10,
                     cornerRadius: 8,
                     callbacks: {
-                        label: (ctx) => {
-                            const val = ctx.parsed.y || 0;
-                            return ` Autos sin entregar (Sleeping Over): ${val} unidad${val === 1 ? '' : 'es'}`;
+                        title: (tItems) => {
+                            if (!hayDatos || !tItems.length) return '';
+                            return items[tItems[0].dataIndex]?.motivo || '';
+                        },
+                        afterBody: (tItems) => {
+                            if (!hayDatos || !tItems.length) return '';
+                            const it = items[tItems[0].dataIndex];
+                            if (!it) return '';
+                            const pctR = it.total > 0 ? Math.round((it.reagendados / it.total) * 100) : 0;
+                            return `Total: ${it.total} · Reagendados: ${it.reagendados} (${pctR}%) · Perdidos: ${it.perdidos}`;
                         }
                     }
                 }
             },
             scales: {
                 x: {
-                    grid: { display: false },
-                    ticks: { color: PALETA.grisTexto, font: { family: "'Inter', sans-serif", size: 11, weight: '600' } }
+                    stacked: true,
+                    beginAtZero: true,
+                    suggestedMax: maxTot + 1,
+                    grid: { color: PALETA.bordeGrid },
+                    ticks: { stepSize: 1, precision: 0, color: PALETA.grisTexto, font: { size: 10.5 } }
                 },
                 y: {
-                    beginAtZero: true,
-                    suggestedMax: Math.max(...conteos, 3) + 1,
-                    grid: { color: PALETA.bordeGrid },
-                    ticks: { stepSize: 1, precision: 0, color: PALETA.grisTexto, font: { family: "'Inter', sans-serif", size: 11 } }
+                    stacked: true,
+                    grid: { display: false },
+                    ticks: { color: PALETA.negro, font: { family: "'Inter', sans-serif", size: 10.5, weight: '600' } }
                 }
             }
-        }
+        },
+        plugins: [pluginEtiquetasMotivos]
     });
 };
 // #endregion
@@ -1029,17 +1566,34 @@ window.dibujarGraficaRentabilidad = function () {
 };
 // #endregion
 
-// #region 5. ORQUESTADOR GLOBAL
+// #region 5. ORQUESTADOR GLOBAL (SIN PARPADEO EN CARGA INICIAL)
+function ejecutarRenderDashboard() {
+    dibujarTermometro30();
+    dibujarProyeccion30();
+    dibujarGraficaAsesores();
+    dibujarGraficaTaller();
+
+    if (!dashPrimerRenderHecho) {
+        dashPrimerRenderHecho = true;
+        if (timerDashFallback) {
+            clearTimeout(timerDashFallback);
+            timerDashFallback = null;
+        }
+        const grid = document.getElementById('dashGraficasGrid');
+        if (grid) {
+            grid.classList.remove('dash-charts-loading');
+            grid.classList.add('dash-charts-ready');
+        }
+    }
+}
+
 window.actualizarGraficas = function (forzar = false) {
     if (!forzar && window.vistaAdminActual && window.vistaAdminActual !== 'dashboard') return;
 
+    // En la primera carga agrupamos todos los listeners de Firebase antes de pintar por primera vez
+    const esperaMs = dashPrimerRenderHecho ? (forzar ? 60 : 220) : 450;
     if (timerDebounceGraficas) clearTimeout(timerDebounceGraficas);
-    timerDebounceGraficas = setTimeout(() => {
-        dibujarTermometro30();
-        dibujarProyeccion30();
-        dibujarGraficaAsesores();
-        dibujarGraficaTaller();
-    }, 80);
+    timerDebounceGraficas = setTimeout(ejecutarRenderDashboard, esperaMs);
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -1061,12 +1615,15 @@ document.addEventListener("DOMContentLoaded", () => {
         window.dibujarGraficaRentabilidad();
     });
 
-    setTimeout(() => {
-        window.actualizarGraficas(true);
+    // Respaldo máximo: si Firebase tarda o no hay datos, mostrar gráficas a los 1.25s sin bloquear
+    timerDashFallback = setTimeout(() => {
+        if (!dashPrimerRenderHecho) {
+            ejecutarRenderDashboard();
+        }
         if (window.vistaAdminActual === 'rentabilidad') window.dibujarGraficaRentabilidad();
         if (window.vistaAdminActual === 'asesores' && typeof window.dibujarGraficasAsesoresDetalle === 'function') {
             window.dibujarGraficasAsesoresDetalle(true);
         }
-    }, 600);
+    }, 1250);
 });
 // #endregion
