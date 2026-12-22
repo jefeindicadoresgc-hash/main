@@ -100,6 +100,85 @@
         return Object.values(porFactura);
     }
 
+    function detectarClaveMesSabana(filas) {
+        const conteoMes = {};
+        const colsFecha = ['FECHA', 'FECHA FACTURA', 'FECHA_FACTURA', 'FECHA FAC', 'FECHA DE FACTURA'];
+        (filas || []).forEach(row => {
+            if (!row) return;
+            let rawFecha = '';
+            for (const col of colsFecha) {
+                if (row[col] !== undefined && row[col] !== null && String(row[col]).trim() !== '') {
+                    rawFecha = row[col];
+                    break;
+                }
+            }
+            if (rawFecha === '') return;
+            let clave = '';
+            if (typeof rawFecha === 'number') {
+                const utc = new Date(Math.round((rawFecha - 25569) * 86400 * 1000));
+                if (!isNaN(utc.getTime()) && utc.getUTCFullYear() >= 2020 && utc.getUTCFullYear() <= 2035) {
+                    clave = `${utc.getUTCFullYear()}_${String(utc.getUTCMonth() + 1).padStart(2, '0')}`;
+                }
+            } else {
+                const s = String(rawFecha).trim();
+                const m1 = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+                const m2 = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+                if (m1) {
+                    const y = m1[3].length === 2 ? `20${m1[3]}` : m1[3];
+                    clave = `${y}_${m1[2].padStart(2, '0')}`;
+                } else if (m2) {
+                    clave = `${m2[1]}_${m2[2].padStart(2, '0')}`;
+                }
+            }
+            if (clave) conteoMes[clave] = (conteoMes[clave] || 0) + 1;
+        });
+
+        const mejor = Object.entries(conteoMes).sort((a, b) => b[1] - a[1])[0];
+        if (mejor) return mejor[0];
+
+        const hoy = new Date();
+        const anioSel = document.getElementById('select-anio')?.value || String(hoy.getFullYear());
+        const mesSel = document.getElementById('select-mes')?.value || String(hoy.getMonth() + 1).padStart(2, '0');
+        return `${anioSel}_${String(mesSel).padStart(2, '0')}`;
+    }
+
+    function publicarSabanaMantenimientosMes(filas, nombreAsesor) {
+        if (!window.appPython || !Array.isArray(filas) || !filas.length) return;
+        const claveMes = detectarClaveMesSabana(filas);
+        const asesorRaw = String(nombreAsesor || state.asesorDetectado || 'ASESOR').trim().toUpperCase();
+        const asesorKey = asesorRaw.replace(/[.#$\[\]\/]/g, '_') || 'ASESOR';
+
+        const filasMto = [];
+        filas.forEach(row => {
+            const clas = String(row['CLASIFICACION'] || '').trim().toUpperCase();
+            if (!clas.includes('MANTENIMIENTO')) return;
+            const factura = String(row['NO.FACTURA'] || '').trim().toUpperCase().replace(/\.0$/, '');
+            if (!factura || factura === 'NAN') return;
+            filasMto.push({
+                factura,
+                clasificacion: clas,
+                descripcion: String(row['DESCRIPCION'] || '').trim()
+            });
+        });
+
+        window.appPython.database()
+            .ref(`sabana_mantenimientos_mes/${claveMes}/asesores/${asesorKey}`)
+            .set({
+                asesor: asesorRaw,
+                claveMes,
+                ultima_act: new Date().toLocaleString('es-MX'),
+                ts: Date.now(),
+                total_filas: filasMto.length,
+                filas: filasMto
+            })
+            .then(() => {
+                if (typeof window.sincronizarCitasEfectivasCRM === 'function') {
+                    window.sincronizarCitasEfectivasCRM(claveMes, 'sabana_asesores');
+                }
+            })
+            .catch(err => console.error('Error publicando sabana_mantenimientos_mes:', err));
+    }
+
     function extraerCostosMoFacturas(filas, nombreAsesor) {
         const res = {};
         const ahora = new Date().toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -297,6 +376,8 @@
         });
 
         renderizarAuditoria();
+        const cfgDetectado = buscarConfigAsesor(state.asesorDetectado);
+        publicarSabanaMantenimientosMes(state.dfCrudo, cfgDetectado ? cfgDetectado.nombreCompleto : state.asesorDetectado);
         window.mostrarToast(`Archivo procesado: ${state.dfProcesado.length} conceptos detectados para ${state.asesorDetectado}.`);
     }
     // #endregion
@@ -670,6 +751,7 @@
                 await guardarDoc('costos_mo_facturas', state.costosMoFacturas);
             }
 
+            publicarSabanaMantenimientosMes(state.dfCrudo, nombreKpi);
             window.mostrarToast(`Memorizado: ${extraidos} servicios, KPIs y costos MO guardados en la nube.`);
         } catch (err) {
             console.error(err);
@@ -734,6 +816,7 @@
                 await guardarDoc('costos_mo_facturas', state.costosMoFacturas);
             }
 
+            publicarSabanaMantenimientosMes(state.dfCrudo, nombre);
             window.mostrarToast(`Carátula y respaldo de ${nombre} guardados en la nube.`);
         } catch (err) {
             console.error(err);

@@ -310,11 +310,277 @@ window.guardarDetalleOrdenesFacturadasFirebase = function (jsonRows) {
             total_ordenes: lista.length,
             total_normales: totalNormales,
             ordenes: mapaOrdenes
+        }).then(() => {
+            if (typeof window.sincronizarCitasEfectivasCRM === 'function') {
+                window.sincronizarCitasEfectivasCRM(claveMes, 'ordenes_facturadas');
+            }
         }).catch(err => console.error('Error publicando ordenes_facturadas_detalle:', err));
     });
 
     return totalGuardadas;
 };
+
+// #region 3.2.1 SINCRONIZACIÓN AUTOMÁTICA MISMO MES: MAIN (ÓRDENES + SÁBANA) → CRM (CITAS EFECTIVAS)
+const _crmSyncEnCurso = new Set();
+
+function normFolioFacturaCRM(raw) {
+    return String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
+function parseFechaCRM(val) {
+    if (!val && val !== 0) return null;
+    if (val instanceof Date && !isNaN(val.getTime())) {
+        return new Date(val.getFullYear(), val.getMonth(), val.getDate());
+    }
+    if (typeof val === 'number') {
+        const utc = new Date(Math.round((val - 25569) * 86400 * 1000));
+        if (!isNaN(utc.getTime())) {
+            return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
+        }
+        return null;
+    }
+    const str = String(val).trim();
+    if (!str || str === 'Sin Fecha' || str === 'N/D') return null;
+    const mDMY = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (mDMY) {
+        const y = mDMY[3].length === 2 ? parseInt(`20${mDMY[3]}`, 10) : parseInt(mDMY[3], 10);
+        const d = new Date(y, parseInt(mDMY[2], 10) - 1, parseInt(mDMY[1], 10));
+        return isNaN(d.getTime()) ? null : d;
+    }
+    const mISO = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (mISO) {
+        const d = new Date(parseInt(mISO[1], 10), parseInt(mISO[2], 10) - 1, parseInt(mISO[3], 10));
+        return isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+}
+
+function formatFechaDDMMYYYY_CRM(d) {
+    if (!d || isNaN(d.getTime())) return '';
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+function formatLogTimestampCRM(d) {
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+window.sincronizarCitasEfectivasCRM = async function (claveMes, origen = '') {
+    if (!claveMes || !/^\d{4}_\d{2}$/.test(claveMes)) return { ok: false, motivo: 'clave_invalida' };
+    if (!window.appPython || !window.dbFirestoreCRM || typeof firebase === 'undefined') {
+        return { ok: false, motivo: 'sin_conexion' };
+    }
+    if (_crmSyncEnCurso.has(claveMes)) return { ok: false, motivo: 'en_curso' };
+
+    _crmSyncEnCurso.add(claveMes);
+    try {
+        const rtdb = window.appPython.database();
+        const [snapOrd, snapSab] = await Promise.all([
+            rtdb.ref(`ordenes_facturadas_detalle/${claveMes}`).once('value'),
+            rtdb.ref(`sabana_mantenimientos_mes/${claveMes}`).once('value')
+        ]);
+
+        const valOrd = snapOrd.val();
+        const valSab = snapSab.val();
+        const ordenesObj = valOrd && valOrd.ordenes ? valOrd.ordenes : null;
+        const asesoresObj = valSab && valSab.asesores ? valSab.asesores : null;
+
+        if (!ordenesObj || !asesoresObj) {
+            console.info(`[CRM Auto-Sync ${claveMes}] Esperando par del mismo mes (${!ordenesObj ? 'falta Órdenes Facturadas' : 'falta Sábana de Asesores'}).`);
+            return { ok: false, motivo: 'falta_par', claveMes };
+        }
+
+        // 1. Mapa Factura → { vin, fechaFac } SOLO del mismo mes (claveMes)
+        const mapFacturaData = {};
+        Object.values(ordenesObj).forEach(ord => {
+            if (!ord) return;
+            const factura = normFolioFacturaCRM(ord.factura);
+            const vin = String(ord.vin || '').trim().toUpperCase();
+            const fechaFac = ord.fecha || '';
+            if (factura && vin) {
+                const info = { vin, fechaFac };
+                mapFacturaData[factura] = info;
+                const sinCeros = factura.replace(/^0+/, '');
+                if (sinCeros && !mapFacturaData[sinCeros]) mapFacturaData[sinCeros] = info;
+            }
+        });
+
+        // 2. Cruce Sábana de Asesores (MO DE MANTENIMIENTO) del MISMO MES → VIN
+        const mapVinToServicio = {};
+        Object.values(asesoresObj).forEach(bloqueAsesor => {
+            const filas = Array.isArray(bloqueAsesor?.filas) ? bloqueAsesor.filas : [];
+            filas.forEach(row => {
+                const factura = normFolioFacturaCRM(row.factura);
+                const clasif = String(row.clasificacion || '').trim().toUpperCase();
+                const desc = String(row.descripcion || '').trim();
+                if (!factura || !clasif.includes('MO DE MANTENIMIENTO')) return;
+
+                const facData = mapFacturaData[factura] || mapFacturaData[factura.replace(/^0+/, '')];
+                if (!facData || !facData.vin) return;
+
+                const fechaActualObj = parseFechaCRM(facData.fechaFac);
+                if (!mapVinToServicio[facData.vin]) {
+                    mapVinToServicio[facData.vin] = {
+                        descripciones: [],
+                        fecha_factura: facData.fechaFac,
+                        fechaObj: fechaActualObj
+                    };
+                } else if (fechaActualObj && (!mapVinToServicio[facData.vin].fechaObj || fechaActualObj > mapVinToServicio[facData.vin].fechaObj)) {
+                    mapVinToServicio[facData.vin].fecha_factura = facData.fechaFac;
+                    mapVinToServicio[facData.vin].fechaObj = fechaActualObj;
+                }
+                if (desc) mapVinToServicio[facData.vin].descripciones.push(desc);
+            });
+        });
+
+        const totalVinsCruzados = Object.keys(mapVinToServicio).length;
+        if (totalVinsCruzados === 0) {
+            console.info(`[CRM Auto-Sync ${claveMes}] Sin facturas de MO DE MANTENIMIENTO cruzadas con VIN.`);
+            return { ok: true, actualizados: 0, claveMes };
+        }
+
+        // 3. Consultar clientes elegibles en CRM Firestore (ventana del mes + Inactivos + Citados Pendientes)
+        const [anioNum, mesNum] = claveMes.split('_').map(Number);
+        const mesTrabajo = `${anioNum}-${String(mesNum).padStart(2, '0')}`;
+        const ventanaMeses = [];
+        for (let offset = -1; offset <= 2; offset++) {
+            const d = new Date(anioNum, mesNum - 1 + offset, 1);
+            ventanaMeses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+        }
+
+        const colClientes = window.dbFirestoreCRM.collection('clientes');
+        const [snapVentana, snapInactivos, snapCitados] = await Promise.all([
+            colClientes.where('mes_anio', 'in', ventanaMeses).get(),
+            colClientes.where('tab_type', '==', 'inactivos').get(),
+            colClientes.where('agendo', '==', 'SI').get()
+        ]);
+
+        const clientesMap = new Map();
+        [snapVentana, snapInactivos, snapCitados].forEach(snap => {
+            snap.forEach(docSnap => {
+                if (!clientesMap.has(docSnap.id)) {
+                    clientesMap.set(docSnap.id, { firebaseId: docSnap.id, ...docSnap.data() });
+                }
+            });
+        });
+
+        // 4. Evaluar reglas exactas de CRM (misma lógica que activosLogic.markEffectiveAppointments)
+        const ops = [];
+        const resumen = { activos: 0, primer: 0, rezagados: 0, inactivos: 0, citados: 0 };
+        const ahora = new Date();
+        const fechaLog = formatLogTimestampCRM(ahora);
+
+        clientesMap.forEach(client => {
+            if (!client || client.tab_type === 'papelera') return;
+            if (client.contactado === 'CITA_EFECTIVA' || client.contactado === 'PROACTIVO_CONFIRMADO') return;
+
+            const dbVin = String(client.vin || '').trim().toUpperCase();
+            if (!dbVin || dbVin === 'N/D') return;
+            const dataServicio = mapVinToServicio[dbVin];
+            if (!dataServicio || !dataServicio.descripciones.length) return;
+
+            let maxKms = -1;
+            let mejorServicio = 'Mantenimiento Confirmado';
+            dataServicio.descripciones.forEach(desc => {
+                const match = desc.match(/([\d,]+)\s*KMS/i);
+                if (match) {
+                    const kmsNumber = parseInt(match[1].replace(/,/g, ''), 10);
+                    if (kmsNumber > maxKms) {
+                        maxKms = kmsNumber;
+                        mejorServicio = desc;
+                    }
+                } else if (maxKms === -1) {
+                    mejorServicio = desc;
+                }
+            });
+
+            const fechaFactura = dataServicio.fechaObj || parseFechaCRM(dataServicio.fecha_factura);
+            const fechaProxServicio = parseFechaCRM(client.proximo_servicio);
+            const esRezagado = Boolean(client.es_rezagado || client.contactado === 'DEMORADO');
+            const esInactivo = client.tab_type === 'inactivos';
+            const yaEstabaCitado = client.agendo === 'SI';
+
+            let estatusFinal = 'CITA_EFECTIVA';
+            if (!yaEstabaCitado && !esRezagado && !esInactivo && fechaFactura && fechaProxServicio) {
+                const fechaCorte45 = new Date(
+                    fechaProxServicio.getFullYear(),
+                    fechaProxServicio.getMonth(),
+                    fechaProxServicio.getDate() - 45
+                );
+                if (fechaFactura < fechaCorte45) {
+                    estatusFinal = client.contactado === 'PROACTIVO' ? 'PROACTIVO_CONFIRMADO' : 'PROACTIVO';
+                }
+            }
+
+            const fechaPrint = fechaFactura
+                ? formatFechaDDMMYYYY_CRM(fechaFactura)
+                : String(dataServicio.fecha_factura || '').trim();
+            const pasoFinal = esInactivo ? 8 : (esRezagado ? 3 : 7);
+            const logMsg = `${fechaLog} | ${estatusFinal} CONFIRMADA POR TALLER (${fechaPrint}): ${mejorServicio}.`;
+
+            const updateData = {
+                servicio_realizado: mejorServicio,
+                fecha_factura_efectiva: fechaPrint,
+                contactado: estatusFinal,
+                agendo: estatusFinal === 'CITA_EFECTIVA' ? 'SI' : (client.agendo || 'NO'),
+                paso_actual: pasoFinal,
+                motivo_pausa: '',
+                llamadas: firebase.firestore.FieldValue.arrayUnion(logMsg)
+            };
+
+            if (estatusFinal === 'CITA_EFECTIVA' && Boolean(client.servicio_proactivo || client.orden_proactivo)) {
+                updateData.servicio_proactivo = null;
+                updateData.orden_proactivo = null;
+                updateData.fecha_proactivo = null;
+                updateData.asesor_proactivo = null;
+            }
+
+            ops.push({ id: client.firebaseId, data: updateData });
+
+            const seccion = esInactivo ? 'inactivos' : (esRezagado ? 'rezagados' : (client.tab_type === 'primer' ? 'primer' : 'activos'));
+            if (resumen[seccion] !== undefined) resumen[seccion]++;
+            if (yaEstabaCitado) resumen.citados++;
+        });
+
+        // 5. Commit en lotes de hasta 400 escrituras hacia Firestore del CRM
+        if (ops.length > 0) {
+            const CHUNK = 400;
+            for (let i = 0; i < ops.length; i += CHUNK) {
+                const batch = window.dbFirestoreCRM.batch();
+                ops.slice(i, i + CHUNK).forEach(op => {
+                    batch.update(colClientes.doc(op.id), op.data);
+                });
+                await batch.commit();
+            }
+
+            // Registrar traza ligera de sincronización
+            rtdb.ref(`crm_sync_log/${claveMes}`).set({
+                claveMes,
+                mesTrabajo,
+                origen,
+                ultima_sync: ahora.toLocaleString('es-MX'),
+                ts: Date.now(),
+                total_vins_cruzados: totalVinsCruzados,
+                total_actualizados: ops.length,
+                resumen
+            }).catch(() => {});
+
+            if (typeof window.mostrarToast === 'function') {
+                window.mostrarToast(`✅ CRM (${mesTrabajo}): ${ops.length} cita(s) efectiva(s) confirmadas automáticamente (${resumen.citados} citados).`);
+            }
+            console.info(`[CRM Auto-Sync ${claveMes}] ${ops.length} registros actualizados automáticamente en CRM.`, resumen);
+        } else {
+            console.info(`[CRM Auto-Sync ${claveMes}] Cruce completado (${totalVinsCruzados} VINs), sin citas nuevas pendientes por confirmar.`);
+        }
+
+        return { ok: true, actualizados: ops.length, claveMes, resumen };
+    } catch (err) {
+        console.error(`[CRM Auto-Sync ${claveMes}] Error:`, err);
+        return { ok: false, error: err.message, claveMes };
+    } finally {
+        _crmSyncEnCurso.delete(claveMes);
+    }
+};
+// #endregion
 
 window.extraerOrdenesFacturadasDesdeRows = function (jsonRows, mostrarAviso = true) {
     const conteo = { 'Aseguradoras': 0, 'Garantías': 0, 'Normal': 0, 'Previas': 0, 'Seminuevos': 0, 'Internas': 0 };
